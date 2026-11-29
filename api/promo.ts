@@ -1,5 +1,5 @@
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
-import { buildFallbackPromo, buildThemeDesignSpec, PromoRequestBody } from '../src/lib/aiFallback';
+import { buildFallbackPromo, buildThemeDesignSpec, PromoRequestBody } from '../src/lib/aiFallback.js';
 
 interface VercelRequest {
   method?: string;

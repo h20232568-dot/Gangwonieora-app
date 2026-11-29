@@ -1,5 +1,5 @@
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
-import { buildFallbackDiagnosis, DiagnoseRequestBody } from '../src/lib/aiFallback';
+import { buildFallbackDiagnosis, DiagnoseRequestBody } from '../src/lib/aiFallback.js';
 
 interface VercelRequest {
   method?: string;

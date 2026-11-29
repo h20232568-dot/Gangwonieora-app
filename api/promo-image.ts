@@ -1,5 +1,5 @@
 import { GoogleGenAI } from '@google/genai';
-import { generatePromoBackground, PromoImageRequestBody } from '../src/lib/promoImage';
+import { generatePromoBackground, PromoImageRequestBody } from '../src/lib/promoImage.js';
 
 interface VercelRequest {
   method?: string;
