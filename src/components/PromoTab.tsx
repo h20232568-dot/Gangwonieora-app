@@ -10,11 +10,9 @@ import {
   Wand2,
   ChevronDown,
   ChevronUp,
-  AlertTriangle,
-  RefreshCw,
 } from 'lucide-react';
 import { buildFallbackPromo } from '../lib/aiFallback';
-import { PromoKit, PromoLayoutStyle, VacantSpace } from '../types/space';
+import { PromoKit, VacantSpace } from '../types/space';
 
 interface PromoTabProps {
   spaces: VacantSpace[];
@@ -23,9 +21,9 @@ interface PromoTabProps {
 
 const STYLE_STARTERS = [
   {
-    label: '수제 쿠키·브루잉 팝업',
+    label: '인디 밴드 어쿠스틱',
     prompt:
-      '따뜻한 크림·에스프레소 브라운 톤에 수제 쿠키와 커피잔 일러스트를 넣고 다정한 로컬 베이커리 말투로 써 줘',
+      '인디 밴드 어쿠스틱 쇼케이스로 기획해 줘. 기타와 앰프 그림, 콘서트 티켓 같은 포스터에 라이브 공연 말투로 써 줘',
   },
   {
     label: '딸기 생일카페 핑크',
@@ -44,105 +42,30 @@ const STYLE_STARTERS = [
   },
 ];
 
-const LAYOUT_OPTIONS: Array<{ id: PromoLayoutStyle; label: string }> = [
-  { id: 'editorial', label: '에디토리얼' },
-  { id: 'arch', label: '아치 윈도우' },
-  { id: 'ticket', label: '티켓 스텁' },
-  { id: 'zine', label: '스트릿 진' },
-  { id: 'minimal', label: '갤러리 매트' },
-  { id: 'neon', label: '네온 스테이지' },
-];
-
 function wrapCanvasText(
   ctx: CanvasRenderingContext2D,
   text: string,
   maxWidth: number,
   maxLines: number
 ): string[] {
-  const words = text.trim().split(/\s+/);
+  const words = text.split(' ');
   const lines: string[] = [];
   let current = '';
 
-  const pushWrappedToken = (token: string) => {
-    for (const ch of token) {
-      const test = current + ch;
-      if (ctx.measureText(test).width <= maxWidth) {
-        current = test;
-      } else {
-        if (current) lines.push(current);
-        current = ch;
-        if (lines.length >= maxLines) return;
-      }
-    }
-  };
-
   for (const word of words) {
-    if (lines.length >= maxLines) break;
-    const candidate = current ? `${current} ${word}` : word;
-    if (ctx.measureText(candidate).width <= maxWidth) {
-      current = candidate;
-    } else if (ctx.measureText(word).width <= maxWidth) {
+    const test = current ? `${current} ${word}` : word;
+    if (ctx.measureText(test).width <= maxWidth) {
+      current = test;
+    } else {
       if (current) lines.push(current);
       current = word;
-    } else {
-      if (current) {
-        lines.push(current);
-        current = '';
-      }
-      if (lines.length < maxLines) {
-        pushWrappedToken(word);
-      }
+      if (lines.length === maxLines - 1) break;
     }
   }
   if (current && lines.length < maxLines) {
     lines.push(current);
   }
-  return lines.slice(0, maxLines);
-}
-
-function drawPrintGrain(ctx: CanvasRenderingContext2D, width: number, height: number, alpha = 0.045) {
-  ctx.save();
-  let seed = 1337;
-  const rand = () => {
-    seed = (seed * 16807) % 2147483647;
-    return (seed - 1) / 2147483646;
-  };
-  for (let i = 0; i < 1800; i++) {
-    const x = Math.floor(rand() * width);
-    const y = Math.floor(rand() * height);
-    const size = rand() > 0.7 ? 2 : 1;
-    ctx.fillStyle = rand() > 0.5 ? `rgba(255,255,255,${alpha})` : `rgba(0,0,0,${alpha})`;
-    ctx.fillRect(x, y, size, size);
-  }
-  ctx.restore();
-}
-
-function drawCornerMarks(
-  ctx: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  w: number,
-  h: number,
-  color: string
-) {
-  const len = 22;
-  ctx.save();
-  ctx.strokeStyle = color;
-  ctx.lineWidth = 2;
-  const corners = [
-    [x, y, 1, 1],
-    [x + w, y, -1, 1],
-    [x, y + h, 1, -1],
-    [x + w, y + h, -1, -1],
-  ];
-  corners.forEach(([cx, cy, dx, dy]) => {
-    ctx.beginPath();
-    ctx.moveTo(cx + dx * len, cy);
-    ctx.lineTo(cx, cy);
-    ctx.lineTo(cx, cy + dy * len);
-    ctx.stroke();
-  });
-  ctx.restore();
+  return lines;
 }
 
 async function loadSvgImage(svgMarkup: string): Promise<HTMLImageElement | null> {
@@ -178,9 +101,7 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
 
   const [ratio, setRatio] = useState<'poster' | 'square'>('poster');
   const [outputTab, setOutputTab] = useState<'poster' | 'copy'>('poster');
-  const [layoutOverride, setLayoutOverride] = useState<PromoLayoutStyle | null>(null);
   const [isLoading, setIsLoading] = useState(false);
-  const [apiError, setApiError] = useState<string | null>(null);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const selectedSpace = useMemo(
@@ -205,10 +126,7 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
     }
   }, [preselectedSpace]);
 
-  const activeLayoutStyle: PromoLayoutStyle =
-    layoutOverride || promo.designSpec?.layoutStyle || 'editorial';
-
-  // Draw 6 distinct high-craft poster compositions with grain, ambient halo & registration marks
+  // Draw 6 genuinely distinct layout-native poster compositions (no identical bottom rounded box)
   useEffect(() => {
     if (outputTab !== 'poster') return;
     let cancelled = false;
@@ -238,15 +156,13 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
       ctx.fillStyle = bgGrad;
       ctx.fillRect(0, 0, width, height);
 
-      drawPrintGrain(ctx, width, height, 0.04);
-
       const titleFontFamily =
         spec.titleFont === 'ChusaSarang'
           ? '"ChusaSarang", "Pretendard Variable", sans-serif'
           : '"Pretendard Variable", Pretendard, sans-serif';
       const bodyFontFamily = '"Pretendard Variable", Pretendard, sans-serif';
 
-      const style = activeLayoutStyle;
+      const style = spec.layoutStyle;
       const detailText = (
         spec.detailLine ||
         promo.visitorBenefit ||
@@ -256,6 +172,7 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
       const shortPeriod = period.slice(0, 36);
 
       if (style === 'ticket') {
+        // 1. Concert / Event Ticket Stub with semicircle notches, stub strip, barcode, and perforated seam
         const margin = 52;
         const seamY = height - 325;
 
@@ -263,6 +180,7 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
         ctx.lineWidth = 5;
         ctx.strokeRect(margin, margin, width - margin * 2, height - margin * 2);
 
+        // Top solid accent ticket stub header
         ctx.fillStyle = spec.accent;
         ctx.fillRect(margin, margin, width - margin * 2, 86);
 
@@ -275,15 +193,7 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
         ctx.font = `700 22px ${bodyFontFamily}`;
         ctx.fillText('NO. 2026-GW', width - margin - 36, margin + 52);
 
-        // Ambient glow behind art
-        const artCx = width - margin - 196;
-        const artCy = 344;
-        const halo = ctx.createRadialGradient(artCx, artCy, 16, artCx, artCy, 210);
-        halo.addColorStop(0, `${spec.accent}40`);
-        halo.addColorStop(1, `${spec.accent}00`);
-        ctx.fillStyle = halo;
-        ctx.fillRect(margin, 140, width - margin * 2, 420);
-
+        // Artwork + Headline block
         if (svgImg) {
           const artSize = ratio === 'poster' ? 320 : 260;
           ctx.drawImage(svgImg, width - margin - artSize - 36, 184, artSize, artSize);
@@ -312,12 +222,14 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
           subY += 42;
         });
 
+        // Detail strip pill-free inline rule above seam
         ctx.fillStyle = spec.cardBg;
         ctx.fillRect(margin + 40, seamY - 76, width - (margin + 40) * 2, 48);
         ctx.fillStyle = spec.accent;
         ctx.font = `700 22px ${bodyFontFamily}`;
         ctx.fillText(detailText, margin + 58, seamY - 45);
 
+        // Perforated dashed tear seam + side circular notches
         ctx.save();
         ctx.setLineDash([12, 12]);
         ctx.strokeStyle = spec.accent;
@@ -328,6 +240,7 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
         ctx.stroke();
         ctx.restore();
 
+        // Left & right ticket cutout semicircles
         ctx.fillStyle = spec.bgEnd;
         ctx.beginPath();
         ctx.arc(margin, seamY, 22, -Math.PI / 2, Math.PI / 2);
@@ -336,6 +249,7 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
         ctx.arc(width - margin, seamY, 22, Math.PI / 2, (Math.PI * 3) / 2);
         ctx.fill();
 
+        // Native 2-col ticket stub metadata + vertical barcode bars
         const stubTop = seamY + 46;
         ctx.fillStyle = spec.accent;
         ctx.font = `700 20px ${bodyFontFamily}`;
@@ -354,6 +268,7 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
         ctx.font = `600 22px ${bodyFontFamily}`;
         ctx.fillText(`✦ ${promo.visitorBenefit.slice(0, 34)}`, margin + 40, stubTop + 158);
 
+        // Minimal vertical barcode graphic on bottom-right stub
         const barX = width - margin - 170;
         const barWidths = [4, 2, 7, 3, 5, 2, 8, 3, 4, 6, 2, 5, 3, 7, 2];
         let bx = barX;
@@ -371,24 +286,17 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
         ctx.fillText('강원이어라', width - margin - 40, height - margin - 26);
         ctx.textAlign = 'left';
       } else if (style === 'neon') {
+        // 2. Stage Spotlight / Neon Live Poster with radial spotlight, equalizer bars, borderless stage footer
         const spotX = width * 0.5;
         const spotY = ratio === 'poster' ? 390 : 320;
-        const spot = ctx.createRadialGradient(spotX, spotY, 24, spotX, spotY, 460);
-        spot.addColorStop(0, `${spec.accent}60`);
-        spot.addColorStop(0.55, `${spec.accent}1a`);
+        const spot = ctx.createRadialGradient(spotX, spotY, 24, spotX, spotY, 440);
+        spot.addColorStop(0, `${spec.accent}55`);
+        spot.addColorStop(0.55, `${spec.accent}18`);
         spot.addColorStop(1, `${spec.accent}00`);
         ctx.fillStyle = spot;
         ctx.fillRect(0, 0, width, height);
 
-        // Subtle concentric frequency rings
-        ctx.strokeStyle = `${spec.accent}26`;
-        ctx.lineWidth = 2;
-        [170, 235, 305].forEach((r) => {
-          ctx.beginPath();
-          ctx.arc(spotX, spotY - 40, r, 0, Math.PI * 2);
-          ctx.stroke();
-        });
-
+        // Top eyebrow + soundwave bars
         ctx.fillStyle = spec.accent;
         ctx.font = `800 24px ${bodyFontFamily}`;
         ctx.fillText(promo.posterTagline.slice(0, 30), 80, 108);
@@ -406,7 +314,7 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
 
         ctx.textAlign = 'center';
         ctx.fillStyle = spec.textPrimary;
-        ctx.font = `800 84px ${titleFontFamily}`;
+        ctx.font = `800 86px ${titleFontFamily}`;
         const lines = wrapCanvasText(ctx, promo.posterHeadline, width - 160, 2);
         let ty = ratio === 'poster' ? 625 : 515;
         lines.forEach((line) => {
@@ -418,6 +326,7 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
         ctx.font = `600 32px ${bodyFontFamily}`;
         ctx.fillText(promo.posterSubheadline.slice(0, 32), width / 2, ty + 14);
 
+        // Glowing stage horizon rule + borderless footer
         const footY = height - 265;
         ctx.strokeStyle = spec.accent;
         ctx.lineWidth = 3;
@@ -445,17 +354,11 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
         ctx.fillText('강원이어라', width - 80, footY + 146);
         ctx.textAlign = 'left';
       } else if (style === 'arch') {
+        // 3. Soft Arched Gallery / Café Window Frame with centered ornament footer (no box card)
         const archW = 640;
         const archH = ratio === 'poster' ? 500 : 380;
         const archX = (width - archW) / 2;
         const archY = 156;
-
-        // Soft outer glow
-        const halo = ctx.createRadialGradient(width / 2, archY + archH / 2, 40, width / 2, archY + archH / 2, 420);
-        halo.addColorStop(0, `${spec.accent}33`);
-        halo.addColorStop(1, `${spec.accent}00`);
-        ctx.fillStyle = halo;
-        ctx.fillRect(0, 0, width, height);
 
         ctx.fillStyle = spec.cardBg;
         ctx.beginPath();
@@ -463,13 +366,6 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
         ctx.fill();
         ctx.strokeStyle = spec.accent;
         ctx.lineWidth = 3;
-        ctx.stroke();
-
-        // Inner arch hairline
-        ctx.strokeStyle = `${spec.accent}44`;
-        ctx.lineWidth = 1.5;
-        ctx.beginPath();
-        ctx.roundRect(archX + 18, archY + 18, archW - 36, archH - 36, [300, 300, 16, 16]);
         ctx.stroke();
 
         if (svgImg) {
@@ -501,6 +397,7 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
         ctx.font = `600 31px ${bodyFontFamily}`;
         ctx.fillText(promo.posterSubheadline.slice(0, 32), width / 2, ty + 4);
 
+        // Ornament divider + centered borderless catalog info
         const footY = height - 245;
         ctx.strokeStyle = `${spec.accent}88`;
         ctx.lineWidth = 2;
@@ -526,10 +423,10 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
         ctx.fillText('강원이어라', width / 2, height - 64);
         ctx.textAlign = 'left';
       } else if (style === 'minimal') {
-        ctx.strokeStyle = `${spec.accent}88`;
+        // 4. Museum / Exhibition Gallery Mat with generous negative space & wall-label catalog footer
+        ctx.strokeStyle = spec.accent;
         ctx.lineWidth = 2;
         ctx.strokeRect(76, 76, width - 152, height - 152);
-        drawCornerMarks(ctx, 56, 56, width - 112, height - 112, spec.accent);
 
         ctx.textAlign = 'center';
         ctx.fillStyle = spec.accent;
@@ -554,6 +451,7 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
         ctx.font = `500 30px ${bodyFontFamily}`;
         ctx.fillText(promo.posterSubheadline.slice(0, 32), width / 2, ty + 14);
 
+        // Museum wall-label hairline 2-column grid
         const footY = height - 275;
         ctx.strokeStyle = `${spec.textPrimary}33`;
         ctx.lineWidth = 2;
@@ -583,8 +481,9 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
         ctx.fillText('강원이어라', width - 124, footY + 150);
         ctx.textAlign = 'left';
       } else if (style === 'zine') {
+        // 5. Indie Zine / Street Pop-up with diagonal graphic slash + solid inverse accent footer band
         ctx.save();
-        ctx.fillStyle = `${spec.accent}24`;
+        ctx.fillStyle = `${spec.accent}22`;
         ctx.beginPath();
         ctx.moveTo(width * 0.42, 0);
         ctx.lineTo(width, 0);
@@ -594,19 +493,9 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
         ctx.fill();
         ctx.restore();
 
-        // Editorial halftone grid accent in corner
-        ctx.fillStyle = `${spec.accent}55`;
-        for (let gx = 0; gx < 5; gx++) {
-          for (let gy = 0; gy < 5; gy++) {
-            ctx.beginPath();
-            ctx.arc(82 + gx * 18, 178 + gy * 18, 3, 0, Math.PI * 2);
-            ctx.fill();
-          }
-        }
-
         if (svgImg) {
-          const artSize = 350;
-          ctx.drawImage(svgImg, width - 420, 118, artSize, artSize);
+          const artSize = 340;
+          ctx.drawImage(svgImg, width - 420, 125, artSize, artSize);
         }
 
         ctx.fillStyle = spec.accent;
@@ -614,9 +503,9 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
         ctx.fillText(`// ${promo.posterTagline.slice(0, 28)}`, 76, 122);
 
         ctx.fillStyle = spec.textPrimary;
-        ctx.font = `800 84px ${titleFontFamily}`;
+        ctx.font = `800 86px ${titleFontFamily}`;
         const lines = wrapCanvasText(ctx, promo.posterHeadline, width - 160, 3);
-        let ty = ratio === 'poster' ? 500 : 395;
+        let ty = ratio === 'poster' ? 490 : 390;
         lines.forEach((line) => {
           ctx.fillText(line, 76, ty);
           ty += 102;
@@ -626,6 +515,7 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
         ctx.font = `700 33px ${bodyFontFamily}`;
         ctx.fillText(promo.posterSubheadline.slice(0, 30), 76, ty + 20);
 
+        // Bold high-contrast solid inverse accent footer bar
         const barH = 250;
         const barY = height - barH;
         ctx.fillStyle = spec.accent;
@@ -646,8 +536,7 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
         ctx.fillText('강원이어라', width - 76, barY + 205);
         ctx.textAlign = 'left';
       } else {
-        drawCornerMarks(ctx, 48, 48, width - 96, height - 96, `${spec.accent}66`);
-
+        // 6. Editorial Magazine Masthead + Swiss 2-Column Hairline Footer
         ctx.fillStyle = spec.accent;
         ctx.font = `700 23px ${bodyFontFamily}`;
         ctx.fillText(spec.moodTag.toUpperCase().slice(0, 24), 76, 106);
@@ -664,12 +553,6 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
         ctx.moveTo(76, 134);
         ctx.lineTo(width - 76, 134);
         ctx.stroke();
-
-        const halo = ctx.createRadialGradient(width - 245, 333, 20, width - 245, 333, 220);
-        halo.addColorStop(0, `${spec.accent}35`);
-        halo.addColorStop(1, `${spec.accent}00`);
-        ctx.fillStyle = halo;
-        ctx.fillRect(width - 470, 140, 440, 390);
 
         if (svgImg) {
           ctx.drawImage(svgImg, width - 400, 178, 310, 310);
@@ -697,6 +580,7 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
           subY += 44;
         });
 
+        // Swiss 2-column hairline grid footer
         const footY = height - 265;
         ctx.strokeStyle = `${spec.textPrimary}44`;
         ctx.lineWidth = 2;
@@ -740,24 +624,23 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
     return () => {
       cancelled = true;
     };
-  }, [promo, period, ratio, selectedSpace, outputTab, customPrompt, activeLayoutStyle]);
+  }, [promo, period, ratio, selectedSpace, outputTab, customPrompt]);
 
-  const buildPayload = () => ({
-    spaceName: selectedSpace?.name,
-    spaceAddress: selectedSpace?.address,
-    floor: selectedSpace?.floor,
-    pyeong: selectedSpace?.pyeong,
-    dailyPrice: selectedSpace?.dailyPrice,
-    eventTitle: eventTitle.trim(),
-    period,
-    customPrompt: customPrompt.trim() || STYLE_STARTERS[0].prompt,
-    description: description.trim(),
-  });
-
-  const handleGenerateRequest = async () => {
+  const handleGenerate = async (e: FormEvent) => {
+    e.preventDefault();
     setIsLoading(true);
-    setApiError(null);
-    const payload = buildPayload();
+    const effectivePrompt = customPrompt.trim() || STYLE_STARTERS[0].prompt;
+    const payload = {
+      spaceName: selectedSpace?.name,
+      spaceAddress: selectedSpace?.address,
+      floor: selectedSpace?.floor,
+      pyeong: selectedSpace?.pyeong,
+      dailyPrice: selectedSpace?.dailyPrice,
+      eventTitle: eventTitle.trim(),
+      period,
+      customPrompt: effectivePrompt,
+      description: description.trim(),
+    };
 
     try {
       const res = await fetch('/api/promo', {
@@ -766,38 +649,19 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
         body: JSON.stringify(payload),
       });
       const contentType = res.headers.get('content-type') || '';
-      const rawJson = contentType.includes('application/json') ? await res.json() : null;
-
-      if (!res.ok) {
-        setApiError(
-          rawJson?.message || 'Gemini AI 홍보물을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.'
-        );
-        return;
+      if (res.ok && contentType.includes('application/json')) {
+        const data = (await res.json()) as PromoKit;
+        if (data?.posterHeadline && data?.instagramCaption) {
+          setPromo(data);
+          return;
+        }
       }
-
-      const data = rawJson as PromoKit;
-      if (!data?.posterHeadline || !data?.instagramCaption) {
-        setApiError('AI 응답 형식이 완전하지 않아 다시 생성해 주세요.');
-        return;
-      }
-      setLayoutOverride(null);
-      setPromo(data);
+      setPromo(buildFallbackPromo(payload));
     } catch {
-      setApiError('네트워크 연결 오류로 AI 서버에 연결하지 못했어요.');
+      setPromo(buildFallbackPromo(payload));
     } finally {
       setIsLoading(false);
     }
-  };
-
-  const handleGenerate = async (e: FormEvent) => {
-    e.preventDefault();
-    await handleGenerateRequest();
-  };
-
-  const handleUseOfflinePromo = () => {
-    setApiError(null);
-    setLayoutOverride(null);
-    setPromo(buildFallbackPromo(buildPayload()));
   };
 
   const handleDownloadPng = () => {
@@ -848,7 +712,7 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
             rows={2}
             value={customPrompt}
             onChange={(e) => setCustomPrompt(e.target.value)}
-            placeholder="예: 따뜻한 크림·브라운 톤에 수제 쿠키와 커피 일러스트 넣고 다정하게 써 줘"
+            placeholder="예: 밴드로 기획해줘 / 파스텔 핑크 딸기 생일카페 / 차분한 도자기 전시"
             className="w-full p-3 rounded-[12px] bg-[#1B2F4A] border border-[#2A3B55] text-[13px] text-[#F2F4F6] placeholder:text-[#7D8899] focus:outline-none focus:border-[#4C9BFF] resize-none leading-relaxed"
           />
           <div className="mt-2 flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
@@ -953,7 +817,7 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
           {isLoading ? (
             <>
               <Loader2 className="w-4 h-4 animate-spin" />
-              <span>Gemini AI가 포스터와 문구를 창작 중...</span>
+              <span>AI가 맞춤 포스터·홍보글을 창작 중...</span>
             </>
           ) : (
             <>
@@ -963,36 +827,6 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
           )}
         </button>
       </form>
-
-      {apiError && (
-        <div className="bg-[#13233A] border border-[#FF9F43] rounded-[18px] p-4 space-y-3">
-          <div className="flex items-start gap-2.5">
-            <AlertTriangle className="w-5 h-5 text-[#FF9F43] shrink-0 mt-0.5" />
-            <div className="space-y-1">
-              <p className="text-[13px] font-bold text-[#F2F4F6]">Gemini AI 연결 확인 필요</p>
-              <p className="text-[12.5px] text-[#AAB4C3] leading-relaxed">{apiError}</p>
-            </div>
-          </div>
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={handleGenerateRequest}
-              disabled={isLoading}
-              className="h-10 rounded-[10px] bg-[#2A73E0] hover:bg-[#2362C2] text-white text-[12px] font-bold flex items-center justify-center gap-1.5"
-            >
-              <RefreshCw className="w-3.5 h-3.5" />
-              <span>다시 AI 요청</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleUseOfflinePromo}
-              className="h-10 rounded-[10px] bg-[#1B2F4A] border border-[#2A3B55] hover:border-[#4C9BFF] text-[#F2F4F6] text-[12px] font-semibold"
-            >
-              기본 시안 미리보기
-            </button>
-          </div>
-        </div>
-      )}
 
       <section className="space-y-4 pb-6">
         <div className="bg-[#13233A] border border-[#2A3B55] rounded-[14px] p-1 grid grid-cols-2 gap-1">
@@ -1025,7 +859,7 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
                 <p className="text-[11px] text-[#7CC4FF] font-semibold truncate">
                   {promo.designSpec?.moodTag || 'AI 맞춤 아트 디렉션'} ·{' '}
                   <span className="text-[#AAB4C3]">
-                    {promo.source === 'gemini' ? 'Gemini AI 맞춤 생성' : '기본 시안 미리보기'}
+                    {promo.source === 'gemini' ? 'Gemini AI 맞춤 생성' : '오프라인 기본 시안'}
                   </span>
                 </p>
               </div>
@@ -1053,27 +887,6 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
 
             <div className="rounded-[14px] overflow-hidden border border-[#2A3B55] bg-[#070F1B]">
               <canvas ref={canvasRef} className="w-full h-auto block" />
-            </div>
-
-            {/* Instant layout switcher so user can inspect all 6 studio poster frames */}
-            <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pt-0.5">
-              {LAYOUT_OPTIONS.map((opt) => {
-                const active = activeLayoutStyle === opt.id;
-                return (
-                  <button
-                    key={opt.id}
-                    type="button"
-                    onClick={() => setLayoutOverride(opt.id)}
-                    className={`h-8 px-2.5 rounded-[8px] text-[11px] font-semibold border whitespace-nowrap shrink-0 ${
-                      active
-                        ? 'bg-[#2A73E0] border-[#2A73E0] text-white'
-                        : 'bg-[#1B2F4A] border-[#2A3B55] text-[#AAB4C3] hover:text-[#F2F4F6]'
-                    }`}
-                  >
-                    {opt.label}
-                  </button>
-                );
-              })}
             </div>
 
             <button

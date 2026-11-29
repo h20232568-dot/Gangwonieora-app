@@ -113,8 +113,6 @@ export interface ProposalDocument {
       eventName: string;
       period: string;
       locationSummary: string;
-      targetAudience?: string;
-      programHighlights?: string[];
       content: string;
     };
     expectedImpact: {

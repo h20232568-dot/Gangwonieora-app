@@ -47,81 +47,9 @@ export interface PromoRequestBody {
 
 function stripCommandVerb(raw: string): string {
   return raw
-    .replace(
-      /(으로|로)?\s*(기획|작성|만들어|제작|구성|운영|열고|하고|해)\s*(싶어요|싶습니다|원해요|해\s*줘|해\s*주세요|줘|주세요|주라|해줘요|부탁해요|부탁해)?\.?$/g,
-      ''
-    )
+    .replace(/(으로|로)?\s*(기획|작성|만들어|제작|구성|해)\s*(해\s*)?(줘|주세요|주라|해줘요|부탁해요|부탁해)\.?$/g, '')
     .replace(/\s+/g, ' ')
     .trim();
-}
-
-function inferProposalThemeTitle(rawIntent: string): {
-  shortTitle: string;
-  targetAudience: string;
-  programHighlights: string[];
-} {
-  const lower = rawIntent.toLowerCase();
-  if (
-    lower.includes('쿠키') ||
-    lower.includes('커피') ||
-    lower.includes('아인슈페너') ||
-    lower.includes('디저트') ||
-    lower.includes('베이커리') ||
-    lower.includes('카페')
-  ) {
-    if (lower.includes('생일') || lower.includes('아이돌') || lower.includes('컵홀더')) {
-      return {
-        shortTitle: '팬덤 아카이브 생일카페',
-        targetAudience: '10~20대 팬덤 방문객 및 지역 대학생',
-        programHighlights: [
-          '11:00~14:00 전면 통창 포토월 및 특전 컵홀더 배부',
-          '14:00~18:00 럭키드로우·방명록 메시지 월 운영',
-          '18:00~20:00 마감 정돈 및 쓰레기 전량 분리 반출',
-        ],
-      };
-    }
-    return {
-      shortTitle: '수제 디저트·브루잉 쇼룸 팝업',
-      targetAudience: '20~30대 지역 대학생 및 원도심 주말 카페 나들이객',
-      programHighlights: [
-        '11:00~14:00 소분 포장 수제 디저트 시그니처 페어링 쇼룸 운영',
-        '14:00~18:00 핸드드립 시음 및 전면 통창 포토존 이벤트',
-        '18:00~20:00 잔여 물량 정리 및 위생·배수구 마감 점검',
-      ],
-    };
-  }
-  if (lower.includes('전시') || lower.includes('사진') || lower.includes('일러스트') || lower.includes('도자기')) {
-    return {
-      shortTitle: '청년 아카이브 기획 전시',
-      targetAudience: '미술·디자인 관심 대학생 및 원도심 산책 방문객',
-      programHighlights: [
-        '11:00~14:00 자립형 이젤·무타공 전시 작품 관람',
-        '14:00~18:00 작가 도슨트 및 엽서·아트굿즈 코너 운영',
-        '18:00~20:00 일일 전시장 조명 소등 및 안전 점검',
-      ],
-    };
-  }
-  if (lower.includes('플리마켓') || lower.includes('빈티지') || lower.includes('소품') || lower.includes('굿즈')) {
-    return {
-      shortTitle: '로컬 크리에이터 굿즈 마켓',
-      targetAudience: '트렌드 소비층 및 지역 관광객',
-      programHighlights: [
-        '11:00~14:00 로컬 제작 엽서·패브릭 소품 디스플레이 오픈',
-        '14:00~18:00 방문객 스탬프 미션 및 브랜드 스토리 소개',
-        '18:00~20:00 재고 정리 및 매장 내외부 청결 복구',
-      ],
-    };
-  }
-  const cleaned = stripCommandVerb(rawIntent);
-  return {
-    shortTitle: cleaned && cleaned.length <= 14 ? `${cleaned} 팝업` : '청년 로컬 브랜드 팝업',
-    targetAudience: '지역 2030 대학생 및 주말 원도심 방문객',
-    programHighlights: [
-      '11:00~14:00 콘셉트 쇼룸 오픈 및 방문객 체험 존 운영',
-      '14:00~18:00 SNS 인증 포토존 및 로컬 연계 이벤트 진행',
-      '18:00~20:00 마감 정리 및 공간 원상 점검',
-    ],
-  };
 }
 
 export function buildFallbackDiagnosis(input: DiagnoseRequestBody): DiagnosisReport {
@@ -228,7 +156,7 @@ export function buildFallbackProposal(input: ProposalRequestBody): ProposalDocum
     input.budget || `총 ${((dailyPrice * 3) / 10000).toLocaleString()}만 원 내외 (보증금 별도 예치)`
   ).trim();
   const rawIntent = (input.intent || '').trim();
-  const { shortTitle, targetAudience, programHighlights } = inferProposalThemeTitle(rawIntent);
+  const cleanedSubject = stripCommandVerb(rawIntent) || '청년 문화 팝업';
   const lower = rawIntent.toLowerCase();
   const applicantName = (input.applicantName || '강원 청년문화기획팀 이어').trim();
 
@@ -239,6 +167,8 @@ export function buildFallbackProposal(input: ProposalRequestBody): ProposalDocum
     lower.includes('어쿠스틱') ||
     lower.includes('콘서트') ||
     lower.includes('버스킹');
+  const isExhibition =
+    lower.includes('전시') || lower.includes('사진') || lower.includes('일러스트') || lower.includes('졸업');
 
   const isWonju = spaceAddress.includes('원주') || spaceName.includes('원주');
   const shortLoc = isWonju ? '원주 중앙동' : '춘천 명동';
@@ -255,23 +185,17 @@ export function buildFallbackProposal(input: ProposalRequestBody): ProposalDocum
   if (isBand) {
     return {
       source: 'simulation',
-      documentTitle: `[단기 대여 제안] ${spaceName} 어쿠스틱 쇼케이스 기획안`,
+      documentTitle: `[단기 대여 제안] ${spaceName} 인디 어쿠스틱 밴드 쇼케이스 기획안`,
       recipient: `${spaceName} 건물주 귀하`,
       sender: applicantName,
       createdDate: today,
       sections: {
         overviewAndPurpose: {
           title: '1. 행사 개요 및 운영 목적',
-          eventName: `${shortLoc} 어쿠스틱 쇼케이스 및 음반·굿즈 팝업`,
+          eventName: `${shortLoc} 어쿠스틱 밴드 쇼케이스 및 음반·굿즈 팝업`,
           period,
           locationSummary: `${spaceAddress} (${spaceFloor}, 전용 ${spacePyeong}평)`,
-          targetAudience: '지역 인디 음악 팬 및 20대 대학생 관람객',
-          programHighlights: [
-            '13:00~15:30 밴드 아카이브 전시 및 한정 굿즈 쇼룸 운영',
-            '16:00·18:00 사전 예매자 대상 각 35분 저출력 어쿠스틱 세트',
-            '19:30~20:30 장비 철수 및 바닥·벽면 원상 점검',
-          ],
-          content: `안녕하십니까, ${applicantName}입니다. 귀하의 '${spaceName}' 공간에서 청년 뮤지션의 저출력 어쿠스틱 쇼케이스와 음반·굿즈 전시 팝업을 운영하고자 정중히 단기 대여를 요청드려요.\n\n낮 시간에는 조용한 전시·포토존으로 운영하고, 사전 안내된 오후 2회 타임테이블에만 소형 어쿠스틱 앰프를 활용해 상권 분위기와 어우러지는 문화 무대를 선보일 예정이에요.`,
+          content: `안녕하십니까, ${applicantName}입니다. 귀하의 '${spaceName}' 공간에서 청년 인디 밴드의 저출력 어쿠스틱 쇼케이스와 음반·굿즈 전시 팝업을 운영하고자 정중히 단기 대여를 요청드려요.\n\n낮 시간에는 밴드 아카이브 전시와 포토존으로 조용히 운영하고, 사전 안내된 오후 타임테이블(16:00·18:00 각 35분)에만 소형 어쿠스틱 앰프를 활용해 상권 분위기와 어우러지는 문화 무대를 선보일 예정이에요.`,
         },
         expectedImpact: {
           title: '2. 예상 방문객 및 주변 상권 긍정적 파급효과',
@@ -302,33 +226,30 @@ export function buildFallbackProposal(input: ProposalRequestBody): ProposalDocum
 
   return {
     source: 'simulation',
-    documentTitle: `[단기 대여 제안] ${spaceName} ${shortTitle} 기획안`,
+    documentTitle: `[단기 대여 제안] ${spaceName} ${cleanedSubject} 팝업 기획안`,
     recipient: `${spaceName} 건물주 귀하`,
     sender: applicantName,
     createdDate: today,
     sections: {
       overviewAndPurpose: {
         title: '1. 행사 개요 및 운영 목적',
-        eventName: `${shortLoc} ${shortTitle}`,
+        eventName: isExhibition ? `${shortLoc} 청년 아카이브 전시회` : `${shortLoc} ${cleanedSubject} 팝업`,
         period,
         locationSummary: `${spaceAddress} (${spaceFloor}, 전용 ${spacePyeong}평)`,
-        targetAudience,
-        programHighlights,
-        content: `안녕하십니까, ${applicantName}입니다. 귀하께서 보유하신 '${spaceName}'(${spaceFloor}, ${spacePyeong}평) 공간을 활용하여 '${shortLoc} ${shortTitle}' 콘셉트의 단기 팝업 행사를 운영하고자 정중히 대여를 요청드려요.\n\n내부는 전면 진열 존·포토존·고객 대기 동선을 무타공 자립 집기로만 깔끔하게 분리해 운영하며, ${commercialArea} 일대를 찾는 대학생과 주말 방문객들에게 매력적인 체류 경험을 제공하는 것을 목표로 해요.`,
+        content: `안녕하십니까, ${applicantName}입니다. 귀하께서 보유하신 '${spaceName}' 공간을 활용하여 '${cleanedSubject}' 콘셉트의 단기 문화 팝업 행사를 운영하고자 정중히 공간 대여를 요청드려요.\n\n이번 행사는 ${commercialArea} 일대를 찾는 대학생과 주말 방문객들에게 새로운 볼거리와 체험을 제공하고, 유휴 상가에 생동감 있는 방문 흐름을 만드는 것을 목표로 해요.`,
       },
       expectedImpact: {
         title: '2. 예상 방문객 및 주변 상권 긍정적 파급효과',
         estimatedVisitors: '운영 기간 내 일 평균 120명 ~ 180명 (사전 안내 기반 분산 방문)',
-        content: `행사 기간 동안 SNS 및 지역 대학 커뮤니티 사전 공지를 통해 20대 대학생과 외지 방문객의 목적성 방문이 이어질 것으로 예상돼요. 방문객들이 행사 전후로 ${commercialArea} 내 인근 카페, 음식점, 소품샵을 자연스럽게 함께 이용해 골목 상권 활성화에 실질적인 보탬이 돼요.`,
+        content: `행사 기간 동안 SNS 및 지역 커뮤니티 공지를 통해 20대 대학생과 외지 방문객의 목적성 방문이 이어질 것으로 예상돼요. 방문객들이 행사 전후로 ${commercialArea} 내 인근 카페, 음식점, 소품샵을 자연스럽게 함께 이용해 골목 상권 활성화에 실질적인 보탬이 돼요.`,
       },
       safetyAndRestoration: {
         title: '3. 공간 원상복구 및 시설 안전 관리 서약',
         depositPlan: `이행 보증금 ${depositAmount.toLocaleString()}원 사전 예치 (퇴실 점검 완료 즉시 100% 반환)`,
         pledges: [
           '무타공·무훼손 설치 원칙: 벽면, 천장, 바닥에 못질, 타카, 강력 양면테이프 사용을 금지하며 마스킹 테이프와 자립형 스탠드·이젤만 사용해요.',
-          '화재 및 전기 안전 준수: 화기·가스 버너·직화 조리는 절대 불가하며 기존 분전반 허용 용량 내에서만 조명·소형 가전을 연결하고 퇴실 시 전원을 전면 차단해요.',
+          '화재 및 전기 안전 준수: 화기·가스 버너 사용은 절대 불가하며 기존 분전반 허용 용량 내에서만 조명·소형 가전을 연결하고 퇴실 시 전원을 전면 차단해요.',
           '소음·대기줄·청결 관리: 인근 점포 영업에 방해되지 않도록 외부 대기 인원은 상시 스태프가 정돈하며 발생 쓰레기는 분리수거 후 전량 외부 반출해요.',
-          '배수·바닥 보양 및 위생 관리: 음료·식품 취급 시 바닥 방수 매트를 설치하고 배수구 이물질 유입 차단망을 상시 점검해요.',
           '즉시 배상 및 원상복구 서약: 대여 전후 공간 상태 사진을 상호 촬영·보관하며, 시설물 오염 및 파손 발생 시 예치 보증금 및 추가 실비로 100% 원상복구해요.',
         ],
       },
