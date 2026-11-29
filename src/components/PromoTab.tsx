@@ -13,6 +13,8 @@ import {
 } from 'lucide-react';
 import { buildFallbackPromo } from '../lib/aiFallback';
 import { drawAiPoster } from '../lib/promoAiPoster';
+import { parseSchedule } from '../lib/promoParse';
+import { drawGeneratedBackground, hashSeed, loadBundledPhoto, loadPhotoFile } from '../lib/promoBackground';
 import { PromoKit, VacantSpace } from '../types/space';
 
 interface PromoTabProps {
@@ -43,6 +45,44 @@ const STYLE_STARTERS = [
   },
 ];
 
+// 이 기기에서 오늘 'AI로 다듬기'를 몇 번 눌렀는지 (안내용이에요. 실제 하루 한도는 사이트 전체가 함께 쓰므로 이 숫자와 다를 수 있어요)
+const AI_SOFT_CAP = 8;
+function aiUsesKey(): string {
+  return `promoAiUses:${new Date().toISOString().slice(0, 10)}`;
+}
+function readAiUses(): number {
+  try {
+    return Number(localStorage.getItem(aiUsesKey()) || 0) || 0;
+  } catch {
+    return 0;
+  }
+}
+function bumpAiUses(): number {
+  const next = readAiUses() + 1;
+  try {
+    localStorage.setItem(aiUsesKey(), String(next));
+  } catch {
+    /* 저장소를 못 써도 기능은 그대로 */
+  }
+  return next;
+}
+function aiFailureHint(kind?: string): string {
+  switch (kind) {
+    case 'quota-day':
+      return 'AI 사용 한도를 오늘 다 썼어요. 하루 단위로 초기화돼요. 지금 포스터는 그대로 쓸 수 있어요.';
+    case 'quota-min':
+      return '사용 한도에 걸렸어요. 1~2분 뒤에 다시 눌러 보세요. 오늘 한도를 다 썼다면 내일 다시 가능해요.';
+    case 'busy':
+      return 'AI 서버가 바빠요. 잠시 뒤에 다시 눌러 보세요.';
+    case 'timeout':
+      return '응답이 늦어서 중단했어요. 다시 눌러 보세요.';
+    case 'soft-cap':
+      return '내일 다시 쓸 수 있어요. 지금 포스터는 그대로 저장할 수 있어요.';
+    default:
+      return '지금 포스터는 그대로 쓸 수 있어요. 잠시 뒤 다시 눌러 보세요.';
+  }
+}
+
 function wrapCanvasText(
   ctx: CanvasRenderingContext2D,
   text: string,
@@ -67,15 +107,6 @@ function wrapCanvasText(
     lines.push(current);
   }
   return lines;
-}
-
-function loadImageFromSrc(src: string): Promise<HTMLImageElement> {
-  return new Promise((resolve, reject) => {
-    const img = new Image();
-    img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error('image load failed'));
-    img.src = src;
-  });
 }
 
 async function loadSvgImage(svgMarkup: string): Promise<HTMLImageElement | null> {
@@ -111,7 +142,6 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
 
   const [ratio, setRatio] = useState<'poster' | 'square'>('poster');
   const [outputTab, setOutputTab] = useState<'poster' | 'copy'>('poster');
-  const [isLoading, setIsLoading] = useState(false);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
 
   const selectedSpace = useMemo(
@@ -130,46 +160,37 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
-  // AI 배경 이미지: 글 내용(/api/promo)과 따로 받아서, 준비되면 포스터 배경으로 얹는다.
-  const [bgImage, setBgImage] = useState<HTMLImageElement | null>(null);
-  const [bgState, setBgState] = useState<'idle' | 'loading' | 'ready' | 'failed'>('idle');
-  const [useAiBg, setUseAiBg] = useState(true);
-  const bgRequestId = useRef(0);
+  // 배경: 템플릿(기본 6가지) / 만든 배경(코드로 그림) / 사진(공간 사진 또는 내 사진). 모두 이 기기 안에서 만들어져서 비용이 들지 않아요.
+  type BgMode = 'template' | 'generated' | 'photo';
+  const [bgMode, setBgMode] = useState<BgMode>('template');
+  const [bgSeed, setBgSeed] = useState(0);
+  const [photoSource, setPhotoSource] = useState<'space' | 'upload'>('space');
+  const [uploadedPhoto, setUploadedPhoto] = useState<HTMLCanvasElement | null>(null);
+  const [spacePhoto, setSpacePhoto] = useState<HTMLImageElement | null>(null);
+  const [photoError, setPhotoError] = useState<string | null>(null);
 
-  const requestBackground = async (kit: PromoKit, customText: string) => {
-    const id = ++bgRequestId.current;
-    setBgState('loading');
-    setBgImage(null);
-    try {
-      const res = await fetch('/api/promo-image', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          ratio,
-          moodTag: kit.designSpec?.moodTag,
-          customPrompt: customText,
-          headline: kit.posterHeadline,
-          layoutStyle: kit.designSpec?.layoutStyle,
-          palette: {
-            bgStart: kit.designSpec?.bgStart,
-            bgEnd: kit.designSpec?.bgEnd,
-            accent: kit.designSpec?.accent,
-          },
-          district: selectedSpace?.district,
-        }),
-      });
-      const contentType = res.headers.get('content-type') || '';
-      if (!res.ok || !contentType.includes('application/json')) throw new Error('image api unavailable');
-      const data = (await res.json()) as { mimeType?: string; data?: string };
-      if (!data.data) throw new Error('empty image');
-      const img = await loadImageFromSrc(`data:${data.mimeType || 'image/png'};base64,${data.data}`);
-      if (id !== bgRequestId.current) return;
-      setBgImage(img);
-      setBgState('ready');
-    } catch {
-      if (id === bgRequestId.current) setBgState('failed');
+  // 일정: 사용자가 일정 칸을 직접 고쳤으면 그 값이 우선, 아니면 지시문에서 읽은 일정을 쓴다.
+  const [periodTouched, setPeriodTouched] = useState(false);
+  const [parsedPeriod, setParsedPeriod] = useState<string | undefined>(undefined);
+  const displayPeriod = periodTouched ? period : parsedPeriod ?? period;
+
+  // AI 다듬기(선택): 눌렀을 때만 Gemini를 호출한다. 하루 한도가 작아서 한 번에 요청 1건만 보낸다.
+  const [aiState, setAiState] = useState<{ status: 'idle' | 'loading' | 'ok' | 'failed'; reason?: string; kind?: string }>({ status: 'idle' });
+  const [aiCooldown, setAiCooldown] = useState(false);
+  const [aiUses, setAiUses] = useState(() => readAiUses());
+
+  useEffect(() => {
+    let alive = true;
+    setSpacePhoto(null);
+    if (selectedSpace?.imageUrl) {
+      loadBundledPhoto(selectedSpace.imageUrl)
+        .then((img) => alive && setSpacePhoto(img))
+        .catch(() => alive && setSpacePhoto(null));
     }
-  };
+    return () => {
+      alive = false;
+    };
+  }, [selectedSpace?.imageUrl]);
 
   useEffect(() => {
     if (preselectedSpace) {
@@ -220,14 +241,30 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
         'LOCAL POP-UP · FREE ADMISSION'
       ).slice(0, 42);
       const shortAddress = (selectedSpace?.address || '강원특별자치도 춘천시 명동길').slice(0, 36);
-      const shortPeriod = period.slice(0, 36);
+      const shortPeriod = displayPeriod.slice(0, 36);
 
-      if (useAiBg && bgImage) {
+      // 배경 그림 모드: 만든 배경 또는 사진 위에 글자를 얹는다
+      let bg: { image: CanvasImageSource; w: number; h: number; scrim: number } | null = null;
+      if (bgMode === 'generated') {
+        const gen = drawGeneratedBackground(width, height, spec, hashSeed(`${promo.posterHeadline}|${spec.moodTag}`) + bgSeed * 7919);
+        bg = { image: gen, w: width, h: height, scrim: 0.6 };
+      } else if (bgMode === 'photo') {
+        const src = photoSource === 'upload' && uploadedPhoto ? uploadedPhoto : spacePhoto;
+        if (src) {
+          const w = src instanceof HTMLCanvasElement ? src.width : src.naturalWidth;
+          const h = src instanceof HTMLCanvasElement ? src.height : src.naturalHeight;
+          bg = { image: src, w, h, scrim: 1 };
+        }
+      }
+      if (bg) {
         drawAiPoster({
           ctx,
           width,
           height,
-          image: bgImage,
+          image: bg.image,
+          imageWidth: bg.w,
+          imageHeight: bg.h,
+          scrimStrength: bg.scrim,
           spec,
           promo,
           address: shortAddress,
@@ -690,24 +727,50 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
     return () => {
       cancelled = true;
     };
-  }, [promo, period, ratio, selectedSpace, outputTab, customPrompt, bgImage, useAiBg]);
+  }, [promo, displayPeriod, ratio, selectedSpace, outputTab, customPrompt, bgMode, bgSeed, photoSource, uploadedPhoto, spacePhoto]);
 
-  const handleGenerate = async (e: FormEvent) => {
-    e.preventDefault();
-    setIsLoading(true);
+  // 지시문에서 일정을 읽고, 일정 칸을 직접 고치지 않았다면 그 값을 쓴다.
+  const buildInput = () => {
     const effectivePrompt = customPrompt.trim() || STYLE_STARTERS[0].prompt;
-    const payload = {
-      spaceName: selectedSpace?.name,
-      spaceAddress: selectedSpace?.address,
-      floor: selectedSpace?.floor,
-      pyeong: selectedSpace?.pyeong,
-      dailyPrice: selectedSpace?.dailyPrice,
-      eventTitle: eventTitle.trim(),
-      period,
-      customPrompt: effectivePrompt,
-      description: description.trim(),
+    const parsed = parseSchedule(effectivePrompt);
+    const periodUsed = periodTouched ? period : parsed.period ?? period;
+    return {
+      parsed,
+      periodUsed,
+      payload: {
+        spaceName: selectedSpace?.name,
+        spaceAddress: selectedSpace?.address,
+        floor: selectedSpace?.floor,
+        pyeong: selectedSpace?.pyeong,
+        dailyPrice: selectedSpace?.dailyPrice,
+        eventTitle: eventTitle.trim(),
+        period: periodUsed,
+        customPrompt: parsed.cleaned || effectivePrompt,
+        description: description.trim(),
+      },
     };
+  };
 
+  // 포스터 만들기: 이 기기 안에서 바로 만든다 (네트워크 요청 없음, 비용·한도 없음)
+  const handleGenerate = (e: FormEvent) => {
+    e.preventDefault();
+    const { parsed, payload } = buildInput();
+    setParsedPeriod(parsed.period);
+    setPromo(buildFallbackPromo(payload));
+    setAiState({ status: 'idle' });
+  };
+
+  // AI로 다듬기: 눌렀을 때만 Gemini를 호출한다. 성공(source === 'gemini')한 경우에만 결과를 바꾸고, 아니면 지금 포스터를 그대로 둔다.
+  const handleAiPolish = async () => {
+    if (aiState.status === 'loading' || aiCooldown) return;
+    if (aiUses >= AI_SOFT_CAP) {
+      setAiState({ status: 'failed', reason: '오늘 이 기기에서 쓸 수 있는 AI 다듬기 횟수를 다 썼어요', kind: 'soft-cap' });
+      return;
+    }
+    const { parsed, payload } = buildInput();
+    setParsedPeriod(parsed.period);
+    setAiState({ status: 'loading' });
+    setAiUses(bumpAiUses());
     try {
       const res = await fetch('/api/promo', {
         method: 'POST',
@@ -715,20 +778,34 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
         body: JSON.stringify(payload),
       });
       const contentType = res.headers.get('content-type') || '';
-      let kit: PromoKit | null = null;
-      if (res.ok && contentType.includes('application/json')) {
-        const data = (await res.json()) as PromoKit;
-        if (data?.posterHeadline && data?.instagramCaption) kit = data;
+      if (!res.ok || !contentType.includes('application/json')) {
+        setAiState({ status: 'failed', reason: `서버 응답 오류(${res.status})`, kind: 'server' });
+        return;
       }
-      const next = kit ?? buildFallbackPromo(payload);
-      setPromo(next);
-      void requestBackground(next, effectivePrompt);
+      const data = (await res.json()) as PromoKit;
+      if (data.source === 'gemini' && data.posterHeadline && data.instagramCaption) {
+        setPromo(data);
+        setAiState({ status: 'ok' });
+      } else {
+        setAiState({ status: 'failed', reason: data.fallbackReason || '알 수 없는 오류', kind: data.fallbackKind });
+      }
     } catch {
-      const next = buildFallbackPromo(payload);
-      setPromo(next);
-      void requestBackground(next, effectivePrompt);
+      setAiState({ status: 'failed', reason: '네트워크 오류', kind: 'network' });
     } finally {
-      setIsLoading(false);
+      setAiCooldown(true);
+      window.setTimeout(() => setAiCooldown(false), 4000);
+    }
+  };
+
+  const handlePhotoUpload = async (file: File | undefined) => {
+    if (!file) return;
+    setPhotoError(null);
+    try {
+      setUploadedPhoto(await loadPhotoFile(file));
+      setPhotoSource('upload');
+      setBgMode('photo');
+    } catch (err) {
+      setPhotoError(err instanceof Error ? err.message : '사진을 올리지 못했어요.');
     }
   };
 
@@ -736,7 +813,12 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
     if (!canvasRef.current) return;
     const link = document.createElement('a');
     link.download = `gangwonieora-poster-${Date.now()}.png`;
-    link.href = canvasRef.current.toDataURL('image/png');
+    try {
+      link.href = canvasRef.current.toDataURL('image/png');
+    } catch {
+      setPhotoError('사진 때문에 저장하지 못했어요. 다른 사진으로 바꿔 보세요.');
+      return;
+    }
     link.click();
   };
 
@@ -854,7 +936,10 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
                     id="promo-period"
                     type="text"
                     value={period}
-                    onChange={(e) => setPeriod(e.target.value)}
+                    onChange={(e) => {
+                      setPeriod(e.target.value);
+                      setPeriodTouched(true);
+                    }}
                     className="w-full h-11 px-3 rounded-[12px] bg-[#1B2F4A] border border-[#2A3B55] text-[13px] text-[#F2F4F6] focus:outline-none focus:border-[#4C9BFF]"
                   />
                 </div>
@@ -879,21 +964,14 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
 
         <button
           type="submit"
-          disabled={isLoading}
-          className="w-full h-12 rounded-[14px] bg-[#2A73E0] hover:bg-[#2362C2] disabled:opacity-60 text-white text-[14px] font-bold flex items-center justify-center gap-2"
+          className="w-full h-12 rounded-[14px] bg-[#2A73E0] hover:bg-[#2362C2] text-white text-[14px] font-bold flex items-center justify-center gap-2"
         >
-          {isLoading ? (
-            <>
-              <Loader2 className="w-4 h-4 animate-spin" />
-              <span>AI가 맞춤 포스터·홍보글을 창작 중...</span>
-            </>
-          ) : (
-            <>
-              <Wand2 className="w-4 h-4" />
-              <span>요청대로 AI 포스터·문구 새로 만들기</span>
-            </>
-          )}
+          <Wand2 className="w-4 h-4" />
+          <span>포스터 만들기 (무료 · 바로 완성)</span>
         </button>
+        <p className="text-[11.5px] text-[#7D8899] leading-relaxed -mt-1">
+          지시문의 날짜·시간·주제를 읽어서 이 기기 안에서 만들어요. 횟수 제한이 없어요.
+        </p>
       </form>
 
       <section className="space-y-4 pb-6">
@@ -925,13 +1003,13 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <p className="text-[11px] text-[#7CC4FF] font-semibold truncate">
-                  {promo.designSpec?.moodTag || 'AI 맞춤 아트 디렉션'}
+                  {promo.designSpec?.moodTag || '맞춤 아트 디렉션'}
                 </p>
                 <p className="text-[11px] font-semibold mt-0.5">
                   {promo.source === 'gemini' ? (
-                    <span className="text-[#3DD68C]">Gemini AI 맞춤 생성</span>
+                    <span className="text-[#3DD68C]">Gemini AI로 다듬은 결과</span>
                   ) : (
-                    <span className="text-[#FFC94A]">오프라인 기본 시안</span>
+                    <span className="text-[#AAB4C3]">무료 기본 엔진으로 만든 결과</span>
                   )}
                 </p>
               </div>
@@ -957,54 +1035,84 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
               </div>
             </div>
 
-            {promo.source !== 'gemini' && (
-              <p className="text-[12px] leading-relaxed text-[#FFE29A] bg-[#3A2911] border border-[#FFC94A]/30 rounded-[12px] px-3 py-2">
-                AI가 만든 결과가 아니라 기본 시안이에요.
-                {promo.fallbackReason ? ` 사유: ${promo.fallbackReason}.` : ''} 잠시 뒤 다시 만들면 AI 결과가 나올 수 있어요.
-              </p>
-            )}
-            <div className="rounded-[14px] overflow-hidden border border-[#2A3B55] bg-[#070F1B] relative">
-              <canvas ref={canvasRef} className="w-full h-auto block" />
-              {bgState === 'loading' && (
-                <div className="absolute left-3 top-3 flex items-center gap-1.5 rounded-full bg-[#0B1626]/85 border border-[#2A3B55] px-2.5 py-1 text-[11px] font-semibold text-[#FFE29A]">
-                  <Loader2 className="w-3 h-3 animate-spin" />
-                  <span>AI 배경 그리는 중…</span>
+            <div className="space-y-2">
+              <p className="text-[11.5px] font-semibold text-[#AAB4C3]">배경</p>
+              <div className="grid grid-cols-3 gap-1 bg-[#1B2F4A] p-0.5 rounded-[10px] border border-[#2A3B55]">
+                {([['template', '템플릿'], ['generated', '만든 배경'], ['photo', '사진']] as const).map(([k, l]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setBgMode(k)}
+                    className={`h-8 rounded-[8px] text-[11.5px] font-semibold ${bgMode === k ? 'bg-[#2A73E0] text-white' : 'text-[#AAB4C3]'}`}
+                  >
+                    {l}
+                  </button>
+                ))}
+              </div>
+              {bgMode === 'generated' && (
+                <button
+                  type="button"
+                  onClick={() => setBgSeed((v) => v + 1)}
+                  className="h-8 px-3 rounded-[8px] text-[11.5px] font-semibold bg-[#13233A] border border-[#FFC94A]/50 text-[#FFE29A] hover:border-[#FFC94A]"
+                >
+                  다른 배경 보기
+                </button>
+              )}
+              {bgMode === 'photo' && (
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setPhotoSource('space')}
+                      className={`h-8 px-3 rounded-[8px] text-[11.5px] font-semibold border ${photoSource === 'space' ? 'bg-[#11365F] border-[#4C9BFF] text-white' : 'bg-[#13233A] border-[#2A3B55] text-[#AAB4C3]'}`}
+                    >
+                      선택한 공간 사진
+                    </button>
+                    <label className={`h-8 px-3 rounded-[8px] text-[11.5px] font-semibold border inline-flex items-center cursor-pointer ${photoSource === 'upload' ? 'bg-[#11365F] border-[#4C9BFF] text-white' : 'bg-[#13233A] border-[#2A3B55] text-[#AAB4C3]'}`}>
+                      내 사진 올리기
+                      <input
+                        type="file"
+                        accept="image/*"
+                        className="sr-only"
+                        onChange={(e) => {
+                          void handlePhotoUpload(e.target.files?.[0]);
+                          e.target.value = '';
+                        }}
+                      />
+                    </label>
+                  </div>
+                  <p className="text-[11px] text-[#7D8899] leading-relaxed">올린 사진은 이 기기 안에서만 쓰여요. 서버로 보내지 않아요.</p>
+                  {photoError && <p className="text-[11.5px] text-[#FF6B6B]">{photoError}</p>}
                 </div>
               )}
             </div>
 
-            {bgState !== 'idle' && (
-              <div className="flex items-center justify-between gap-2 rounded-[12px] bg-[#1B2F4A] border border-[#2A3B55] px-3 py-2">
+            <div className="rounded-[14px] overflow-hidden border border-[#2A3B55] bg-[#070F1B]">
+              <canvas ref={canvasRef} className="w-full h-auto block" />
+            </div>
+
+            <div className="rounded-[12px] bg-[#1B2F4A] border border-[#2A3B55] px-3 py-2.5 space-y-2">
+              <div className="flex items-center justify-between gap-2">
                 <p className="text-[11.5px] text-[#AAB4C3] leading-snug min-w-0">
-                  {bgState === 'loading' && '배경 그림을 만드는 동안 임시 시안을 보여 드려요. 최대 30초 걸려요.'}
-                  {bgState === 'ready' && (useAiBg ? 'AI가 그린 배경 위에 글자를 얹었어요.' : '기본 시안을 보고 있어요.')}
-                  {bgState === 'failed' && 'AI 배경을 만들지 못해 기본 시안을 보여 드려요.'}
+                  문구와 디자인을 AI로 다듬어 볼 수 있어요. <span className="text-[#7D8899]">하루 사용 한도가 작아서 누를 때만 한 번 요청해요 · 이 기기에서 오늘 {aiUses}회</span>
                 </p>
-                <div className="flex items-center gap-1.5 shrink-0">
-                  {bgState === 'ready' && (
-                    <button
-                      type="button"
-                      onClick={() => setUseAiBg((v) => !v)}
-                      className="h-8 px-2.5 rounded-[8px] text-[11px] font-semibold bg-[#13233A] border border-[#2A3B55] text-[#F2F4F6] hover:border-[#4C9BFF]"
-                    >
-                      {useAiBg ? '기본 시안 보기' : 'AI 배경 보기'}
-                    </button>
-                  )}
-                  {bgState !== 'loading' && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setUseAiBg(true);
-                        void requestBackground(promo, customPrompt.trim() || STYLE_STARTERS[0].prompt);
-                      }}
-                      className="h-8 px-2.5 rounded-[8px] text-[11px] font-semibold bg-[#13233A] border border-[#FFC94A]/50 text-[#FFE29A] hover:border-[#FFC94A]"
-                    >
-                      {bgState === 'failed' ? '다시 시도' : '배경 다시 만들기'}
-                    </button>
-                  )}
-                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleAiPolish()}
+                  disabled={aiState.status === 'loading' || aiCooldown}
+                  className="h-9 px-3 rounded-[10px] text-[12px] font-bold bg-[#13233A] border border-[#FFC94A]/60 text-[#FFE29A] hover:border-[#FFC94A] disabled:opacity-50 shrink-0 flex items-center gap-1.5"
+                >
+                  {aiState.status === 'loading' ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
+                  <span>{aiState.status === 'loading' ? '다듬는 중…' : 'AI로 다듬기'}</span>
+                </button>
               </div>
-            )}
+              {aiState.status === 'ok' && <p className="text-[12px] text-[#3DD68C]">AI가 문구와 디자인을 다듬었어요.</p>}
+              {aiState.status === 'failed' && (
+                <p className="text-[12px] leading-relaxed text-[#FFE29A] bg-[#3A2911] border border-[#FFC94A]/30 rounded-[10px] px-2.5 py-2">
+                  AI 결과를 받지 못했어요{aiState.reason ? ` (사유: ${aiState.reason})` : ''}. {aiFailureHint(aiState.kind)}
+                </p>
+              )}
+            </div>
 
             <button
               type="button"

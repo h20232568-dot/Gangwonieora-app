@@ -530,7 +530,117 @@ export function buildThemeDesignSpec(combinedPrompt: string): PromoDesignSpec {
     };
   }
 
-  // 7. Default Editorial Gangwon Night Navy + Gold
+  // 7. 겨울·크리스마스·연말 (눈 결정 + 포인트 레드)
+  if (
+    lower.includes('크리스마스') ||
+    lower.includes('연말') ||
+    lower.includes('겨울') ||
+    lower.includes('산타') ||
+    lower.includes('성탄')
+  ) {
+    return {
+      layoutStyle: 'editorial',
+      bgStart: '#0F2A3D',
+      bgEnd: '#08141F',
+      cardBg: '#12344B',
+      textPrimary: '#F4FAFF',
+      textSecondary: '#BFE3F7',
+      accent: '#FF5A5F',
+      titleFont: 'ChusaSarang',
+      moodTag: 'WINTER NIGHT · SNOW MARKET',
+      detailLine: 'WINTER POP-UP · 따뜻한 연말',
+      motifSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">
+      <g stroke="#BFE3F7" stroke-width="8" stroke-linecap="round" fill="none"><path d="M120 40v160"/><path d="M51 80l138 80"/><path d="M51 160l138-80"/></g>
+      <circle cx="120" cy="120" r="14" fill="#FF5A5F"/>
+      <g fill="#F4FAFF"><circle cx="48" cy="48" r="5"/><circle cx="196" cy="60" r="4"/><circle cx="206" cy="190" r="6"/><circle cx="40" cy="196" r="4"/></g>
+    </svg>`,
+    };
+  }
+
+  // 8. 꽃·식물·플라워 클래스
+  if (
+    lower.includes('꽃') ||
+    lower.includes('플라워') ||
+    lower.includes('화분') ||
+    lower.includes('식물') ||
+    lower.includes('가드닝') ||
+    lower.includes('드라이플라워')
+  ) {
+    return {
+      layoutStyle: 'arch',
+      bgStart: '#2B1A2E',
+      bgEnd: '#150C17',
+      cardBg: '#3A2440',
+      textPrimary: '#FFF4F7',
+      textSecondary: '#F8C8D8',
+      accent: '#FF8FB3',
+      titleFont: 'ChusaSarang',
+      moodTag: 'FLOWER STUDIO · BLOOM',
+      detailLine: 'FLOWER CLASS · 한 송이의 계절',
+      motifSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">
+      <path d="M120 200V120" stroke="#7BD88F" stroke-width="8" stroke-linecap="round"/>
+      <path d="M120 170c-28 0-40-14-44-32 24 0 40 10 44 32z" fill="#7BD88F"/>
+      <g fill="#FF8FB3"><circle cx="120" cy="82" r="22"/><circle cx="96" cy="100" r="22"/><circle cx="144" cy="100" r="22"/><circle cx="104" cy="124" r="22"/><circle cx="136" cy="124" r="22"/></g>
+      <circle cx="120" cy="106" r="13" fill="#FFE29A"/>
+    </svg>`,
+    };
+  }
+
+  // 9. 영화·상영·사진전
+  if (
+    lower.includes('영화') ||
+    lower.includes('상영') ||
+    lower.includes('시네마') ||
+    lower.includes('사진') ||
+    lower.includes('필름')
+  ) {
+    return {
+      layoutStyle: 'ticket',
+      bgStart: '#141414',
+      bgEnd: '#050505',
+      cardBg: '#1F1F1F',
+      textPrimary: '#FAF6EC',
+      textSecondary: '#E6D3A3',
+      accent: '#E8B84A',
+      titleFont: 'Pretendard',
+      moodTag: 'CINEMA NIGHT · FILM ROLL',
+      detailLine: 'SPECIAL SCREENING · 작은 극장',
+      motifSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">
+      <rect x="40" y="70" width="160" height="100" rx="10" fill="none" stroke="#E8B84A" stroke-width="10"/>
+      <g fill="#E8B84A"><rect x="52" y="82" width="12" height="12" rx="2"/><rect x="52" y="146" width="12" height="12" rx="2"/><rect x="176" y="82" width="12" height="12" rx="2"/><rect x="176" y="146" width="12" height="12" rx="2"/></g>
+      <path d="M108 100l40 20-40 20z" fill="#FAF6EC"/>
+    </svg>`,
+    };
+  }
+
+  // 10. 보드게임·게임·오락
+  if (
+    lower.includes('보드게임') ||
+    lower.includes('게임') ||
+    lower.includes('오락') ||
+    lower.includes('대회') ||
+    lower.includes('퀴즈')
+  ) {
+    return {
+      layoutStyle: 'zine',
+      bgStart: '#0E2A2B',
+      bgEnd: '#061617',
+      cardBg: '#143B3D',
+      textPrimary: '#F1FFFB',
+      textSecondary: '#9EF0DC',
+      accent: '#FFD23F',
+      titleFont: 'Pretendard',
+      moodTag: 'GAME NIGHT · PLAYGROUND',
+      detailLine: 'GAME DAY · 모여서 한 판',
+      motifSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">
+      <rect x="56" y="70" width="104" height="104" rx="18" fill="#FFD23F"/>
+      <g fill="#0E2A2B"><circle cx="86" cy="100" r="9"/><circle cx="130" cy="100" r="9"/><circle cx="108" cy="122" r="9"/><circle cx="86" cy="146" r="9"/><circle cx="130" cy="146" r="9"/></g>
+      <rect x="146" y="106" width="58" height="58" rx="12" fill="#9EF0DC" transform="rotate(14 175 135)"/>
+    </svg>`,
+    };
+  }
+
+  // 11. Default Editorial Gangwon Night Navy + Gold
   return {
     layoutStyle: 'editorial',
     bgStart: '#11365F',

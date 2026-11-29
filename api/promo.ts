@@ -1,6 +1,7 @@
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { buildFallbackPromo, buildThemeDesignSpec, PromoRequestBody } from '../src/lib/aiFallback.js';
 import { withRetry } from '../src/lib/retry.js';
+import { classifyGeminiError, isRetryableGeminiError } from '../src/lib/geminiError.js';
 
 interface VercelRequest {
   method?: string;
@@ -10,24 +11,6 @@ interface VercelRequest {
 interface VercelResponse {
   status: (code: number) => VercelResponse;
   json: (data: unknown) => void;
-}
-
-// 화면에 보여 줄 짧은 실패 이유 (자세한 내용은 서버 로그의 'promo gemini failed:' 줄)
-function classifyFailure(message: string): string {
-  const m = message.toLowerCase();
-  if (m.includes('timed out')) return '시간 초과';
-  if (m.includes('429') || m.includes('quota') || m.includes('resource_exhausted') || m.includes('rate')) return '요청 한도 초과';
-  if (m.includes('401') || m.includes('403') || m.includes('api key') || m.includes('permission')) return '키·권한 오류';
-  if (m.includes('404') || m.includes('not found') || m.includes('model')) return '모델 오류';
-  if (m.includes('json') || m.includes('incomplete')) return '응답 형식 오류';
-  return '알 수 없는 오류';
-}
-
-// 한도·일시 오류·네트워크 오류만 다시 시도한다 (시간 초과, 키·권한·모델·형식 오류는 다시 해도 같다)
-function isRetryable(error: unknown): boolean {
-  const m = (error instanceof Error ? error.message : String(error)).toLowerCase();
-  if (m.includes('timed out')) return false;
-  return /429|quota|rate|resource_exhausted|500|502|503|504|unavailable|overloaded|fetch failed|econn|network|socket/.test(m);
 }
 
 async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
@@ -168,7 +151,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
       }),
       timeoutMs
       ),
-      { deadlineMs: 27000, firstAttemptMs: 24000, backoffMs: 1500, minRetryBudgetMs: 10000, isRetryable }
+      { deadlineMs: 27000, firstAttemptMs: 24000, backoffMs: 1500, minRetryBudgetMs: 10000, isRetryable: isRetryableGeminiError }
     );
 
     const parsed = JSON.parse((response.text || '{}').trim());
@@ -209,6 +192,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     console.error('promo gemini failed:', message);
-    return res.status(200).json({ ...buildFallbackPromo(body), fallbackReason: classifyFailure(message) });
+    const failure = classifyGeminiError(error);
+    return res.status(200).json({ ...buildFallbackPromo(body), fallbackReason: failure.label, fallbackKind: failure.kind });
   }
 }
