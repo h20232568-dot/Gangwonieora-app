@@ -113,6 +113,8 @@ export interface ProposalDocument {
       eventName: string;
       period: string;
       locationSummary: string;
+      targetAudience?: string;
+      programHighlights?: string[];
       content: string;
     };
     expectedImpact: {
@@ -172,6 +174,7 @@ export interface PromoDesignSpec {
   titleFont: 'ChusaSarang' | 'Pretendard';
   motifSvg: string;
   moodTag: string;
+  detailLine?: string;
 }
 
 export interface PromoKit {

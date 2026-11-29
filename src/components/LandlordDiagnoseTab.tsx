@@ -122,26 +122,25 @@ export function LandlordDiagnoseTab({
     };
 
     try {
-      let data: DiagnosisReport;
-      try {
-        const response = await fetch('/api/diagnose', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
-        const contentType = response.headers.get('content-type') || '';
-        if (response.ok && contentType.includes('application/json')) {
-          const json = (await response.json()) as DiagnosisReport;
-          data =
-            json?.summaryTitle && json?.pricingSimulation
-              ? json
-              : buildFallbackDiagnosis(payload);
-        } else {
-          data = buildFallbackDiagnosis(payload);
-        }
-      } catch {
-        data = buildFallbackDiagnosis(payload);
+      const response = await fetch('/api/diagnose', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const contentType = response.headers.get('content-type') || '';
+      const rawJson = contentType.includes('application/json') ? await response.json() : null;
+
+      if (!response.ok) {
+        setErrorMessage(
+          rawJson?.message || 'Gemini AI 공실 진단을 불러오지 못했어요. 잠시 후 다시 시도해 주세요.'
+        );
+        return;
       }
+
+      const data: DiagnosisReport =
+        rawJson?.summaryTitle && rawJson?.pricingSimulation
+          ? (rawJson as DiagnosisReport)
+          : buildFallbackDiagnosis(payload);
 
       setReport(data);
 
@@ -157,6 +156,8 @@ export function LandlordDiagnoseTab({
           console.warn('Diagnosis DB save skipped:', dbErr);
         }
       }
+    } catch {
+      setErrorMessage('네트워크 연결 오류로 AI 서버에 연결하지 못했어요.');
     } finally {
       setIsLoading(false);
     }

@@ -45,6 +45,85 @@ export interface PromoRequestBody {
   customPrompt?: string;
 }
 
+function stripCommandVerb(raw: string): string {
+  return raw
+    .replace(
+      /(으로|로)?\s*(기획|작성|만들어|제작|구성|운영|열고|하고|해)\s*(싶어요|싶습니다|원해요|해\s*줘|해\s*주세요|줘|주세요|주라|해줘요|부탁해요|부탁해)?\.?$/g,
+      ''
+    )
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function inferProposalThemeTitle(rawIntent: string): {
+  shortTitle: string;
+  targetAudience: string;
+  programHighlights: string[];
+} {
+  const lower = rawIntent.toLowerCase();
+  if (
+    lower.includes('쿠키') ||
+    lower.includes('커피') ||
+    lower.includes('아인슈페너') ||
+    lower.includes('디저트') ||
+    lower.includes('베이커리') ||
+    lower.includes('카페')
+  ) {
+    if (lower.includes('생일') || lower.includes('아이돌') || lower.includes('컵홀더')) {
+      return {
+        shortTitle: '팬덤 아카이브 생일카페',
+        targetAudience: '10~20대 팬덤 방문객 및 지역 대학생',
+        programHighlights: [
+          '11:00~14:00 전면 통창 포토월 및 특전 컵홀더 배부',
+          '14:00~18:00 럭키드로우·방명록 메시지 월 운영',
+          '18:00~20:00 마감 정돈 및 쓰레기 전량 분리 반출',
+        ],
+      };
+    }
+    return {
+      shortTitle: '수제 디저트·브루잉 쇼룸 팝업',
+      targetAudience: '20~30대 지역 대학생 및 원도심 주말 카페 나들이객',
+      programHighlights: [
+        '11:00~14:00 소분 포장 수제 디저트 시그니처 페어링 쇼룸 운영',
+        '14:00~18:00 핸드드립 시음 및 전면 통창 포토존 이벤트',
+        '18:00~20:00 잔여 물량 정리 및 위생·배수구 마감 점검',
+      ],
+    };
+  }
+  if (lower.includes('전시') || lower.includes('사진') || lower.includes('일러스트') || lower.includes('도자기')) {
+    return {
+      shortTitle: '청년 아카이브 기획 전시',
+      targetAudience: '미술·디자인 관심 대학생 및 원도심 산책 방문객',
+      programHighlights: [
+        '11:00~14:00 자립형 이젤·무타공 전시 작품 관람',
+        '14:00~18:00 작가 도슨트 및 엽서·아트굿즈 코너 운영',
+        '18:00~20:00 일일 전시장 조명 소등 및 안전 점검',
+      ],
+    };
+  }
+  if (lower.includes('플리마켓') || lower.includes('빈티지') || lower.includes('소품') || lower.includes('굿즈')) {
+    return {
+      shortTitle: '로컬 크리에이터 굿즈 마켓',
+      targetAudience: '트렌드 소비층 및 지역 관광객',
+      programHighlights: [
+        '11:00~14:00 로컬 제작 엽서·패브릭 소품 디스플레이 오픈',
+        '14:00~18:00 방문객 스탬프 미션 및 브랜드 스토리 소개',
+        '18:00~20:00 재고 정리 및 매장 내외부 청결 복구',
+      ],
+    };
+  }
+  const cleaned = stripCommandVerb(rawIntent);
+  return {
+    shortTitle: cleaned && cleaned.length <= 14 ? `${cleaned} 팝업` : '청년 로컬 브랜드 팝업',
+    targetAudience: '지역 2030 대학생 및 주말 원도심 방문객',
+    programHighlights: [
+      '11:00~14:00 콘셉트 쇼룸 오픈 및 방문객 체험 존 운영',
+      '14:00~18:00 SNS 인증 포토존 및 로컬 연계 이벤트 진행',
+      '18:00~20:00 마감 정리 및 공간 원상 점검',
+    ],
+  };
+}
+
 export function buildFallbackDiagnosis(input: DiagnoseRequestBody): DiagnosisReport {
   const location = (input.location || '강원특별자치도 춘천시 조양동 명동길').trim();
   const floor = (input.floor || '1층').trim();
@@ -148,13 +227,21 @@ export function buildFallbackProposal(input: ProposalRequestBody): ProposalDocum
   const budget = (
     input.budget || `총 ${((dailyPrice * 3) / 10000).toLocaleString()}만 원 내외 (보증금 별도 예치)`
   ).trim();
-  const intent = (
-    input.intent ||
-    '춘천 명동 공간에서 3일간 아이돌 생일카페를 열고 싶어요. 컵홀더 이벤트와 포토존을 운영할 예정이에요.'
-  ).trim();
+  const rawIntent = (input.intent || '').trim();
+  const { shortTitle, targetAudience, programHighlights } = inferProposalThemeTitle(rawIntent);
+  const lower = rawIntent.toLowerCase();
   const applicantName = (input.applicantName || '강원 청년문화기획팀 이어').trim();
 
+  const isBand =
+    lower.includes('밴드') ||
+    lower.includes('공연') ||
+    lower.includes('라이브') ||
+    lower.includes('어쿠스틱') ||
+    lower.includes('콘서트') ||
+    lower.includes('버스킹');
+
   const isWonju = spaceAddress.includes('원주') || spaceName.includes('원주');
+  const shortLoc = isWonju ? '원주 중앙동' : '춘천 명동';
   const commercialArea = isWonju
     ? '원주 중앙시장·문화의거리·로데오거리'
     : '춘천 명동·브라운5번가·육림고개';
@@ -165,32 +252,83 @@ export function buildFallbackProposal(input: ProposalRequestBody): ProposalDocum
     day: 'numeric',
   });
 
+  if (isBand) {
+    return {
+      source: 'simulation',
+      documentTitle: `[단기 대여 제안] ${spaceName} 어쿠스틱 쇼케이스 기획안`,
+      recipient: `${spaceName} 건물주 귀하`,
+      sender: applicantName,
+      createdDate: today,
+      sections: {
+        overviewAndPurpose: {
+          title: '1. 행사 개요 및 운영 목적',
+          eventName: `${shortLoc} 어쿠스틱 쇼케이스 및 음반·굿즈 팝업`,
+          period,
+          locationSummary: `${spaceAddress} (${spaceFloor}, 전용 ${spacePyeong}평)`,
+          targetAudience: '지역 인디 음악 팬 및 20대 대학생 관람객',
+          programHighlights: [
+            '13:00~15:30 밴드 아카이브 전시 및 한정 굿즈 쇼룸 운영',
+            '16:00·18:00 사전 예매자 대상 각 35분 저출력 어쿠스틱 세트',
+            '19:30~20:30 장비 철수 및 바닥·벽면 원상 점검',
+          ],
+          content: `안녕하십니까, ${applicantName}입니다. 귀하의 '${spaceName}' 공간에서 청년 뮤지션의 저출력 어쿠스틱 쇼케이스와 음반·굿즈 전시 팝업을 운영하고자 정중히 단기 대여를 요청드려요.\n\n낮 시간에는 조용한 전시·포토존으로 운영하고, 사전 안내된 오후 2회 타임테이블에만 소형 어쿠스틱 앰프를 활용해 상권 분위기와 어우러지는 문화 무대를 선보일 예정이에요.`,
+        },
+        expectedImpact: {
+          title: '2. 예상 방문객 및 주변 상권 긍정적 파급효과',
+          estimatedVisitors: '회차당 사전 예약 35명 · 1일 누적 약 110~150명 방문',
+          content: `사전 예매자 중심으로 입장 인원을 분산해 골목 혼잡 없이 대학생과 주말 방문객의 목적성 방문을 이끌어 내요. 공연 전후 대기 시간 동안 방문객들이 ${commercialArea} 인근 카페와 식당을 자연스럽게 이용해 주변 상가 매출에도 긍정적인 파급효과를 줘요.`,
+        },
+        safetyAndRestoration: {
+          title: '3. 소음 관리 및 공간 원상복구 서약',
+          depositPlan: `이행 보증금 ${depositAmount.toLocaleString()}원 사전 예치 (퇴실 점검 완료 즉시 100% 반환)`,
+          pledges: [
+            '65dB 이하 저출력 어쿠스틱 운영: 드럼 풀세트 및 고출력 PA 스피커 반입을 금지하고, 카혼·어쿠스틱 기타 위주의 소형 앰프만 사용해 실내 적정 음량을 유지해요.',
+            '진동 방지 및 종료 시각 엄수: 앰프 하단 방진 매트를 의무 설치하며 모든 연주는 오후 20시 정각 이전에 종료해 인근 점포·주거 민원을 원천 차단해요.',
+            '무타공 무대 세팅: 배경 현수막과 조명은 자립형 트러스 스탠드만 활용하고 바닥 케이블은 고무 커버로 덮어 훼손과 안전사고를 예방해요.',
+            '인원 통제 및 원상복구: 현장 스태프 2인이 외부 대기 동선과 분리수거를 전담하며, 대여 전후 촬영 사진을 기준으로 100% 원상복구 후 퇴실해요.',
+          ],
+        },
+        termsAndSettlement: {
+          title: '4. 희망 대여 조건 및 정산 계획',
+          proposedFee: budget,
+          scheduleDetail: `${period} (장비 반입·음향 체크: 시작일 10:00 / 철수 및 원상복구: 종료일 21:00)`,
+          settlementPlan: `계약 확정 시 대여료 50%를 계약금으로 선지급하고, 시작 전일까지 잔금 50% 및 원상복구 보증금(${depositAmount.toLocaleString()}원)을 예치해요. 퇴실 점검 확인 즉시 보증금을 정산 반환받는 절차를 따를게요.`,
+          closingNote:
+            '음향 데시벨 시연이나 세부 타임테이블 조율이 필요하시면 언제든 편하게 말씀해 주세요. 공간 가치를 높이는 안전한 공연으로 보답할게요.',
+        },
+      },
+    };
+  }
+
   return {
     source: 'simulation',
-    documentTitle: `[공간 단기 대여 요청서] ${spaceName} 단기 문화·팝업 행사 기획안`,
+    documentTitle: `[단기 대여 제안] ${spaceName} ${shortTitle} 기획안`,
     recipient: `${spaceName} 건물주 귀하`,
     sender: applicantName,
     createdDate: today,
     sections: {
       overviewAndPurpose: {
         title: '1. 행사 개요 및 운영 목적',
-        eventName: `${spaceName} 청년 문화·팝업 이벤트`,
+        eventName: `${shortLoc} ${shortTitle}`,
         period,
         locationSummary: `${spaceAddress} (${spaceFloor}, 전용 ${spacePyeong}평)`,
-        content: `안녕하십니까, ${applicantName}입니다. 귀하께서 보유하신 '${spaceName}' 공간을 활용하여 '${intent}' 목적의 건전하고 활기찬 단기 문화 행사를 기획하고자 정중히 공간 대여를 요청드려요.\n\n이번 행사는 ${commercialArea} 일대를 찾는 대학생 및 주말 방문객들에게 새로운 볼거리와 문화 경험을 제공하는 동시에, 도심 유휴 공간에 밀도 높은 활력을 불어넣는 것을 목표로 해요.`,
+        targetAudience,
+        programHighlights,
+        content: `안녕하십니까, ${applicantName}입니다. 귀하께서 보유하신 '${spaceName}'(${spaceFloor}, ${spacePyeong}평) 공간을 활용하여 '${shortLoc} ${shortTitle}' 콘셉트의 단기 팝업 행사를 운영하고자 정중히 대여를 요청드려요.\n\n내부는 전면 진열 존·포토존·고객 대기 동선을 무타공 자립 집기로만 깔끔하게 분리해 운영하며, ${commercialArea} 일대를 찾는 대학생과 주말 방문객들에게 매력적인 체류 경험을 제공하는 것을 목표로 해요.`,
       },
       expectedImpact: {
         title: '2. 예상 방문객 및 주변 상권 긍정적 파급효과',
         estimatedVisitors: '운영 기간 내 일 평균 120명 ~ 180명 (사전 안내 기반 분산 방문)',
-        content: `행사 기간 동안 SNS 및 커뮤니티 사전 안내를 통해 20대 대학생과 외지 방문객의 목적성 방문이 이어질 것으로 예상돼요. 방문객들이 행사장 체류 전후로 ${commercialArea} 내 인근 카페, 음식점, 소품샵을 자연스럽게 함께 이용하게 되어 골목 상권 활성화에 실질적인 보탬이 돼요.`,
+        content: `행사 기간 동안 SNS 및 지역 대학 커뮤니티 사전 공지를 통해 20대 대학생과 외지 방문객의 목적성 방문이 이어질 것으로 예상돼요. 방문객들이 행사 전후로 ${commercialArea} 내 인근 카페, 음식점, 소품샵을 자연스럽게 함께 이용해 골목 상권 활성화에 실질적인 보탬이 돼요.`,
       },
       safetyAndRestoration: {
         title: '3. 공간 원상복구 및 시설 안전 관리 서약',
         depositPlan: `이행 보증금 ${depositAmount.toLocaleString()}원 사전 예치 (퇴실 점검 완료 즉시 100% 반환)`,
         pledges: [
-          '무타공·무훼손 설치 원칙: 벽면, 천장, 바닥에 못질, 타카, 강력 양면테이프 사용을 일절 금지하며 마스킹 테이프와 자립형 스탠드·이젤만 사용해요.',
-          '화재 및 전기 안전 준수: 화기·가스 버너 사용은 절대 금지하며 기존 분전반 허용 용량 내에서만 조명·소형 가전을 연결하고 퇴실 시 전원을 전면 차단해요.',
+          '무타공·무훼손 설치 원칙: 벽면, 천장, 바닥에 못질, 타카, 강력 양면테이프 사용을 금지하며 마스킹 테이프와 자립형 스탠드·이젤만 사용해요.',
+          '화재 및 전기 안전 준수: 화기·가스 버너·직화 조리는 절대 불가하며 기존 분전반 허용 용량 내에서만 조명·소형 가전을 연결하고 퇴실 시 전원을 전면 차단해요.',
           '소음·대기줄·청결 관리: 인근 점포 영업에 방해되지 않도록 외부 대기 인원은 상시 스태프가 정돈하며 발생 쓰레기는 분리수거 후 전량 외부 반출해요.',
+          '배수·바닥 보양 및 위생 관리: 음료·식품 취급 시 바닥 방수 매트를 설치하고 배수구 이물질 유입 차단망을 상시 점검해요.',
           '즉시 배상 및 원상복구 서약: 대여 전후 공간 상태 사진을 상호 촬영·보관하며, 시설물 오염 및 파손 발생 시 예치 보증금 및 추가 실비로 100% 원상복구해요.',
         ],
       },
@@ -223,6 +361,8 @@ export function buildFallbackTrend(input: TrendRequestBody): TrendRecommendation
   const baseScore =
     targetFocus.includes('생일') || targetFocus.includes('아이돌')
       ? 91
+      : targetFocus.includes('밴드') || targetFocus.includes('공연')
+      ? 88
       : targetFocus.includes('팝업') || targetFocus.includes('디저트')
       ? 87
       : targetFocus.includes('전시')
@@ -278,7 +418,44 @@ export function buildFallbackTrend(input: TrendRequestBody): TrendRecommendation
 export function buildThemeDesignSpec(combinedPrompt: string): PromoDesignSpec {
   const lower = combinedPrompt.toLowerCase();
 
-  // 1. Pastel Pink / Idol Birthday / Dessert
+  // 1. Indie Band / Acoustic Live / Concert / Guitar / Busking
+  if (
+    lower.includes('밴드') ||
+    lower.includes('공연') ||
+    lower.includes('콘서트') ||
+    lower.includes('어쿠스틱') ||
+    lower.includes('라이브') ||
+    lower.includes('인디') ||
+    lower.includes('기타') ||
+    lower.includes('드럼') ||
+    lower.includes('버스킹') ||
+    lower.includes('쇼케이스')
+  ) {
+    return {
+      layoutStyle: 'ticket',
+      bgStart: '#18141E',
+      bgEnd: '#0B0910',
+      cardBg: '#241E2E',
+      textPrimary: '#FFF7ED',
+      textSecondary: '#FDBA74',
+      accent: '#FF6B35',
+      titleFont: 'Pretendard',
+      moodTag: 'INDIE LIVE · STAGE TICKET',
+      detailLine: 'SOUND CHECK 17:00  ·  LIVE 19:00',
+      motifSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">
+        <ellipse cx="110" cy="156" rx="46" ry="38" transform="rotate(-24 110 156)" fill="#FF6B35" opacity="0.9"/>
+        <circle cx="114" cy="154" r="14" fill="#18141E"/>
+        <rect x="134" y="42" width="12" height="94" rx="5" transform="rotate(24 134 42)" fill="#FDBA74"/>
+        <rect x="150" y="34" width="24" height="18" rx="4" transform="rotate(24 150 34)" fill="#FFF7ED"/>
+        <path d="M52 72 Q68 54 84 72" fill="none" stroke="#FDBA74" stroke-width="5" stroke-linecap="round"/>
+        <path d="M40 58 Q68 30 96 58" fill="none" stroke="#FF6B35" stroke-width="4" stroke-linecap="round" opacity="0.7"/>
+        <circle cx="182" cy="166" r="24" fill="none" stroke="#FFF7ED" stroke-width="4" opacity="0.55"/>
+        <circle cx="182" cy="166" r="8" fill="#FF6B35"/>
+      </svg>`,
+    };
+  }
+
+  // 2. Pastel Pink / Idol Birthday / Dessert
   if (
     lower.includes('핑크') ||
     lower.includes('생일') ||
@@ -296,7 +473,8 @@ export function buildThemeDesignSpec(combinedPrompt: string): PromoDesignSpec {
       textSecondary: '#F8BBD0',
       accent: '#FF80AB',
       titleFont: 'Pretendard',
-      moodTag: '로맨틱 아치 · 생일카페',
+      moodTag: 'BIRTHDAY CAFE · ROMANTIC ARCH',
+      detailLine: 'CUPHOLDER EVENT  ·  PHOTO ZONE',
       motifSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">
         <path d="M50 180 C50 140 190 140 190 180 L190 202 L50 202 Z" fill="#F8BBD0" opacity="0.24"/>
         <rect x="64" y="132" width="112" height="52" rx="14" fill="#FF80AB" opacity="0.88"/>
@@ -309,7 +487,7 @@ export function buildThemeDesignSpec(combinedPrompt: string): PromoDesignSpec {
     };
   }
 
-  // 2. Minimal Warm Paper / Exhibition / Pottery / Workshop
+  // 3. Minimal Warm Paper / Exhibition / Pottery / Workshop
   if (
     lower.includes('전시') ||
     lower.includes('도자기') ||
@@ -328,7 +506,8 @@ export function buildThemeDesignSpec(combinedPrompt: string): PromoDesignSpec {
       textSecondary: '#6E5E4F',
       accent: '#A8522E',
       titleFont: 'ChusaSarang',
-      moodTag: '미니멀 갤러리 · 공예',
+      moodTag: 'GALLERY ARCHIVE · MINIMAL',
+      detailLine: 'EXHIBITION & CRAFT STUDIO',
       motifSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">
         <ellipse cx="120" cy="196" rx="58" ry="10" fill="#A8522E" opacity="0.18"/>
         <path d="M96 64 L144 64 L136 92 C164 112 168 158 148 188 L92 188 C72 158 76 112 104 92 Z" fill="#A8522E" opacity="0.86"/>
@@ -338,7 +517,7 @@ export function buildThemeDesignSpec(combinedPrompt: string): PromoDesignSpec {
     };
   }
 
-  // 3. Vibrant Pop / Retro Ticket / Flea Market / Orange
+  // 4. Vibrant Pop / Retro Ticket / Flea Market / Orange
   if (
     lower.includes('플리마켓') ||
     lower.includes('오렌지') ||
@@ -349,7 +528,7 @@ export function buildThemeDesignSpec(combinedPrompt: string): PromoDesignSpec {
     lower.includes('매거진')
   ) {
     return {
-      layoutStyle: 'ticket',
+      layoutStyle: 'zine',
       bgStart: '#18181B',
       bgEnd: '#09090B',
       cardBg: '#27272A',
@@ -357,7 +536,8 @@ export function buildThemeDesignSpec(combinedPrompt: string): PromoDesignSpec {
       textSecondary: '#D4D4D8',
       accent: '#FF6B35',
       titleFont: 'Pretendard',
-      moodTag: '레트로 티켓 · 스트릿',
+      moodTag: 'STREET ZINE · RETRO MARKET',
+      detailLine: 'VINTAGE GOODS  ·  LIMITED DROP',
       motifSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">
         <circle cx="120" cy="120" r="76" fill="#FF6B35" opacity="0.9"/>
         <circle cx="120" cy="120" r="52" fill="#18181B"/>
@@ -369,7 +549,7 @@ export function buildThemeDesignSpec(combinedPrompt: string): PromoDesignSpec {
     };
   }
 
-  // 4. Forest Green / Local Nature / Tea / Bakery
+  // 5. Forest Green / Local Nature / Tea / Bakery
   if (
     lower.includes('그린') ||
     lower.includes('숲') ||
@@ -387,7 +567,8 @@ export function buildThemeDesignSpec(combinedPrompt: string): PromoDesignSpec {
       textSecondary: '#A8CFC0',
       accent: '#5CE0A8',
       titleFont: 'ChusaSarang',
-      moodTag: '포레스트 진 · 로컬',
+      moodTag: 'FOREST BREW · LOCAL',
+      detailLine: 'LOCAL ROASTERY  ·  POP-UP CAFE',
       motifSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">
         <rect x="64" y="88" width="102" height="92" rx="18" fill="#5CE0A8" opacity="0.88"/>
         <path d="M166 106 C194 106 194 152 166 152" fill="none" stroke="#5CE0A8" stroke-width="12" stroke-linecap="round"/>
@@ -398,7 +579,7 @@ export function buildThemeDesignSpec(combinedPrompt: string): PromoDesignSpec {
     };
   }
 
-  // 5. Neon Night / Music / DJ / Vinyl
+  // 6. Neon Night / Music / DJ / Vinyl
   if (
     lower.includes('네온') ||
     lower.includes('음악') ||
@@ -415,7 +596,8 @@ export function buildThemeDesignSpec(combinedPrompt: string): PromoDesignSpec {
       textSecondary: '#C4B5FD',
       accent: '#A78BFA',
       titleFont: 'Pretendard',
-      moodTag: '바이올렛 나잇 · 뮤직',
+      moodTag: 'VIOLET NIGHT · SOUND SESSION',
+      detailLine: 'NIGHT LISTENING  ·  VINYL SESSION',
       motifSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">
         <rect x="44" y="96" width="16" height="48" rx="8" fill="#A78BFA"/>
         <rect x="74" y="64" width="16" height="112" rx="8" fill="#38BDF8"/>
@@ -427,7 +609,7 @@ export function buildThemeDesignSpec(combinedPrompt: string): PromoDesignSpec {
     };
   }
 
-  // 6. Default Editorial Gangwon Night Navy + Gold
+  // 7. Default Editorial Gangwon Night Navy + Gold
   return {
     layoutStyle: 'editorial',
     bgStart: '#11365F',
@@ -438,6 +620,7 @@ export function buildThemeDesignSpec(combinedPrompt: string): PromoDesignSpec {
     accent: '#FFC94A',
     titleFont: 'ChusaSarang',
     moodTag: '강원 밤하늘 · 에디토리얼',
+    detailLine: 'GANGWON LOCAL POP-UP',
     motifSvg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">
       <circle cx="96" cy="134" r="54" fill="none" stroke="#4C9BFF" stroke-width="14"/>
       <circle cx="148" cy="104" r="54" fill="none" stroke="#FFC94A" stroke-width="14"/>
@@ -449,23 +632,74 @@ export function buildThemeDesignSpec(combinedPrompt: string): PromoDesignSpec {
 export function buildFallbackPromo(input: PromoRequestBody): PromoKit {
   const spaceName = (input.spaceName || '브라운5번가·카페베네 쪽 1층 10.3평').trim();
   const spaceAddress = (input.spaceAddress || '강원특별자치도 춘천시 브라운5번가·카페베네 쪽').trim();
-  const eventTitle = (input.eventTitle || '춘천 명동 겨울 로컬 팝업').trim();
-  const period = (input.period || '2026.12.04(금) - 12.06(일) 11:00~20:00').trim();
-  const mood = (input.mood || '밤하늘 감성 포스터').trim();
+  const period = (input.period || '2026.12.04(금) - 12.06(일)').trim();
+  const mood = (input.mood || '').trim();
   const customPrompt = (input.customPrompt || '').trim();
-  const description = (
-    input.description || '한정 굿즈와 감성 포토존, 방문객 럭키드로우 이벤트를 준비했어요.'
-  ).trim();
+  const rawTitle = (input.eventTitle || '').trim();
+  const rawDesc = (input.description || '').trim();
+
   const isWonju = spaceAddress.includes('원주') || spaceName.includes('원주');
   const shortLoc = isWonju ? '원주 중앙동' : '춘천 명동';
 
-  const designSpec = buildThemeDesignSpec(`${mood} ${customPrompt} ${eventTitle} ${description}`);
+  const combined = `${mood} ${customPrompt} ${rawTitle} ${rawDesc}`;
+  const lower = combined.toLowerCase();
+  const designSpec = buildThemeDesignSpec(combined);
+
+  const isBand =
+    lower.includes('밴드') ||
+    lower.includes('공연') ||
+    lower.includes('라이브') ||
+    lower.includes('어쿠스틱') ||
+    lower.includes('콘서트') ||
+    lower.includes('버스킹');
+
+  if (isBand && !rawTitle) {
+    return {
+      source: 'simulation',
+      posterHeadline: `${shortLoc} 어쿠스틱 밴드 나잇`,
+      posterSubheadline: '골목 통유리 아래에서 만나는 작은 인디 라이브',
+      posterTagline: 'ACOUSTIC LIVE SHOWCASE',
+      instagramCaption: `[${shortLoc} 어쿠스틱 밴드 나잇]\n\n겨울 저녁, ${shortLoc} 작은 상가가 따뜻한 인디 라이브 스테이지로 변해요.\n기타 선율과 보컬이 가까운 거리에서 울려 퍼지는 특별한 쇼케이스에 함께하세요.\n\n장소: ${spaceAddress}\n일정: ${period}\n\n사전 예약 관객에게는 한정 라이브 포토카드와 웰컴 티를 드려요.`,
+      hashtags: [
+        '#강원이어라',
+        isWonju ? '#원주인디공연' : '#춘천인디밴드',
+        isWonju ? '#원주중앙동' : '#춘천명동',
+        '#어쿠스틱라이브',
+        '#로컬밴드쇼케이스',
+      ],
+      localCommunityPost: `[${shortLoc} 주말 라이브 소식] 이번 주말 인디 밴드 어쿠스틱 쇼케이스가 열려요!\n\n${period} 동안 '${spaceName}'에서 소규모 어쿠스틱 공연과 밴드 굿즈 부스를 함께 운영해요. 편하게 오셔서 따뜻한 라이브 음악 즐기고 가세요!`,
+      bannerHeadline: `${shortLoc} BAND LIVE`,
+      bannerSubtext: `${period} · ${spaceName}`,
+      visitorBenefit: '사전 예매 관객 웰컴 티 & 한정 셋리스트 카드 증정',
+      designSpec,
+    };
+  }
+
+  const cleanedCustom = stripCommandVerb(customPrompt);
+  const inferredTitle =
+    cleanedCustom && cleanedCustom.length <= 14
+      ? `${shortLoc} ${cleanedCustom}`
+      : lower.includes('생일') || lower.includes('아이돌') || lower.includes('케이크')
+      ? `${shortLoc} 스페셜 생일카페`
+      : lower.includes('도자기') || lower.includes('전시') || lower.includes('갤러리')
+      ? `${shortLoc} 감성 공예·전시회`
+      : lower.includes('플리마켓') || lower.includes('마켓') || lower.includes('빈티지')
+      ? `${shortLoc} 레트로 플리마켓`
+      : lower.includes('커피') || lower.includes('카페') || lower.includes('숲')
+      ? `${shortLoc} 포레스트 브루 팝업`
+      : lower.includes('바이닐') || lower.includes('네온') || lower.includes('음악')
+      ? `${shortLoc} 바이닐 나잇 세션`
+      : `${shortLoc} 청년 감성 팝업`;
+
+  const eventTitle = rawTitle || inferredTitle;
+  const description =
+    rawDesc || '한정 굿즈와 감성 포토존, 방문객을 위한 소소한 현장 이벤트를 준비했어요.';
 
   return {
     source: 'simulation',
     posterHeadline: eventTitle,
     posterSubheadline: `${shortLoc}에서 만나는 반짝이는 3일`,
-    posterTagline: customPrompt ? `${customPrompt.slice(0, 26)}` : `${designSpec.moodTag}`,
+    posterTagline: designSpec.moodTag,
     instagramCaption: `[${eventTitle}]\n\n${shortLoc} 골목에서 단 며칠간 특별한 팝업이 열려요.\n${description}\n\n장소: ${spaceAddress}\n일정: ${period}\n\n친구와 가볍게 들러 포토존 인증샷도 남기고 한정 혜택도 받아 가세요.`,
     hashtags: [
       '#강원이어라',

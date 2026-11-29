@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, FormEvent } from 'react';
+import { useMemo, useState, FormEvent } from 'react';
 import {
   TrendingUp,
   Sparkles,
@@ -51,8 +51,11 @@ export function TrendTab({
 
   const isOwner = userRole === 'owner';
 
+  const [trendError, setTrendError] = useState<string | null>(null);
+
   const fetchTrend = async (nextDistrict: DistrictFilter, nextPurpose: string, nextKeyword: string) => {
     setIsLoading(true);
+    setTrendError(null);
     const payload = { district: nextDistrict, purpose: nextPurpose, keyword: nextKeyword };
     try {
       const res = await fetch('/api/trends', {
@@ -61,12 +64,14 @@ export function TrendTab({
         body: JSON.stringify(payload),
       });
       const contentType = res.headers.get('content-type') || '';
-      if (res.ok && contentType.includes('application/json')) {
-        const data = (await res.json()) as TrendRecommendation;
-        if (data?.headline && data?.dataBreakdown?.length) {
-          setTrend(data);
-          return;
-        }
+      const rawJson = contentType.includes('application/json') ? await res.json() : null;
+
+      if (res.ok && rawJson?.headline && rawJson?.dataBreakdown?.length) {
+        setTrend(rawJson as TrendRecommendation);
+        return;
+      }
+      if (!res.ok && rawJson?.message) {
+        setTrendError(rawJson.message);
       }
       setTrend(buildFallbackTrend(payload));
     } catch {
@@ -75,10 +80,6 @@ export function TrendTab({
       setIsLoading(false);
     }
   };
-
-  useEffect(() => {
-    fetchTrend('all', '생일카페', '');
-  }, []);
 
   const handleSearch = (e: FormEvent) => {
     e.preventDefault();
@@ -150,6 +151,11 @@ export function TrendTab({
               ? '춘천 명동·원주 중앙동 청년 방문 수요와 적정 일일 대여료를 분석해 드려요.'
               : '실매물 시세와 방문객 리뷰 데이터를 바탕으로 성공 확률이 높은 조건을 찾았어요.'}
           </p>
+          {trendError && (
+            <p className="text-[11.5px] text-[#FF9F43] mt-1.5 leading-snug">
+              AI 실시간 분석 지연({trendError}) — 기본 실매물 데이터를 표시 중이에요.
+            </p>
+          )}
         </div>
 
         <div className="space-y-2">
