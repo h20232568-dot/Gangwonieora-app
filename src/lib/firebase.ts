@@ -19,7 +19,6 @@ import {
   setDoc,
   updateDoc,
 } from 'firebase/firestore';
-import firebaseConfig from '../../firebase-applet-config.json';
 import { IMAGE_BY_KEY, VACANT_SPACES } from '../data/spaces';
 import {
   DiagnosisReport,
@@ -27,6 +26,19 @@ import {
   SpaceImageKey,
   VacantSpace,
 } from '../types/space';
+
+// Firebase 설정은 배포 환경변수(VITE_FIREBASE_*)에서 읽는다. 값이 없으면 로그인·저장 없이 둘러보기 모드로 동작한다.
+const env = import.meta.env;
+export const firebaseConfigured = Boolean(env.VITE_FIREBASE_API_KEY && env.VITE_FIREBASE_PROJECT_ID);
+const firebaseConfig = {
+  apiKey: env.VITE_FIREBASE_API_KEY || 'not-configured',
+  authDomain: env.VITE_FIREBASE_AUTH_DOMAIN || 'not-configured.firebaseapp.com',
+  projectId: env.VITE_FIREBASE_PROJECT_ID || 'not-configured',
+  storageBucket: env.VITE_FIREBASE_STORAGE_BUCKET || '',
+  messagingSenderId: env.VITE_FIREBASE_MESSAGING_SENDER_ID || '',
+  appId: env.VITE_FIREBASE_APP_ID || 'not-configured',
+  firestoreDatabaseId: env.VITE_FIREBASE_DATABASE_ID || '(default)',
+};
 
 const app = initializeApp(firebaseConfig);
 export const db = getFirestore(app, firebaseConfig.firestoreDatabaseId);
