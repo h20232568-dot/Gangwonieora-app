@@ -1,13 +1,67 @@
 @import "tailwindcss";
 
-@theme {
-  --font-sans: "Plus Jakarta Sans", "Noto Sans KR", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+/* 추사사랑체 (예산군청 · 공공누리 제1유형) */
+@font-face {
+  font-family: 'ChusaSarang';
+  src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2205@1.0/ChusaLove.woff2') format('woff2');
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: 'ChusaSarang';
+  src: url('https://cdn.jsdelivr.net/gh/projectnoonnu/noonfonts_2205@1.0/ChusaLoveBold.woff2') format('woff2');
+  font-weight: 700;
+  font-style: normal;
+  font-display: swap;
+}
+
+:root {
+  /* 바탕 · 면 */
+  --bg: #0B1626;
+  --bg-deep: #070F1B;
+  --surface: #13233A;
+  --surface-raised: #1B2F4A;
+  --line: #2A3B55;
+
+  /* 글자 */
+  --ink: #F2F4F6;
+  --ink-2: #AAB4C3;
+  --ink-3: #7D8899;
+
+  /* 브랜드 · 역할 */
+  --gold: #FFC94A;
+  --gold-soft: #FFE29A;
+  --gold-dim: #3A2911;
+  --blue: #2A73E0;
+  --blue-text: #4C9BFF;
+  --sky: #7CC4FF;
+  --blue-dim: #11365F;
+  --glow-core: #FFF6D6;
+
+  /* 상태 */
+  --success: #3DD68C;
+  --warning: #FF9F43;
+  --danger: #FF6B6B;
+  --info: #7CC4FF;
+
+  /* 그라디언트 · 빛 */
+  --grad-poster: linear-gradient(45deg, #11365F 0%, #0B1626 42%, #0B1626 58%, #3A2911 100%);
+  --grad-glow: radial-gradient(circle, rgba(255,201,74,0.55) 0%, rgba(255,201,74,0.18) 35%, rgba(255,201,74,0) 70%);
+  --glow-gold: 0 0 0 1px rgba(255,201,74,0.35), 0 0 24px rgba(255,201,74,0.35);
+  --glow-blue: 0 0 0 1px rgba(76,155,255,0.35), 0 0 24px rgba(76,155,255,0.30);
+
+  /* 형태 · 그림자 */
+  --shadow-card: 0 1px 0 rgba(255,255,255,0.04) inset, 0 8px 24px rgba(0,0,0,0.28);
+  --font: 'Pretendard Variable', Pretendard, 'Noto Sans KR', -apple-system, BlinkMacSystemFont, 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
 }
 
 @layer base {
   html {
-    font-family: var(--font-sans);
+    font-family: var(--font);
+    background-color: var(--bg);
+    color: var(--ink);
     scroll-behavior: smooth;
     -webkit-tap-highlight-color: transparent;
   }
@@ -17,21 +71,105 @@
   select:not(:disabled) {
     cursor: pointer;
   }
+
+  :focus-visible {
+    outline: 2px solid var(--blue-text);
+    outline-offset: 2px;
+  }
+}
+
+.font-brand {
+  font-family: 'ChusaSarang', var(--font);
 }
 
 .tabular-nums {
   font-variant-numeric: tabular-nums;
 }
 
-/* Custom Leaflet marker & tile safeguards for Tailwind v4 */
+.bg-poster-grad {
+  background: var(--grad-poster);
+}
+
+.bg-glow-orb {
+  background: var(--grad-glow);
+}
+
+.shadow-card-dark {
+  box-shadow: var(--shadow-card);
+}
+
+.shadow-glow-gold {
+  box-shadow: var(--glow-gold);
+}
+
+.shadow-glow-blue {
+  box-shadow: var(--glow-blue);
+}
+
+@keyframes glowPulse {
+  0%, 100% { opacity: 0.8; transform: scale(1); }
+  50% { opacity: 1; transform: scale(1.04); }
+}
+
+.animate-glow-pulse {
+  animation: glowPulse 1.8s cubic-bezier(0.2, 0, 0, 1) infinite;
+}
+
+@keyframes introBrighten {
+  0% { opacity: 0; }
+  25% { opacity: 0; }
+  100% { opacity: 1; }
+}
+
+@keyframes introSparkFlare {
+  0% { opacity: 0; transform: scaleX(0.08) scaleY(0.6); }
+  22% { opacity: 0; transform: scaleX(0.08) scaleY(0.6); }
+  42% { opacity: 1; transform: scaleX(1.15) scaleY(1); }
+  100% { opacity: 0; transform: scaleX(1.6) scaleY(0.4); }
+}
+
+@keyframes introLightBloom {
+  0% { opacity: 0; transform: scale(0.05); }
+  24% { opacity: 0.95; transform: scale(0.22); }
+  55% { opacity: 1; transform: scale(0.95); }
+  100% { opacity: 0.72; transform: scale(1.15); }
+}
+
+@keyframes introContentUp {
+  0% { opacity: 0; transform: translateY(14px); }
+  45% { opacity: 0; transform: translateY(14px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
+
+.animate-intro-brighten {
+  animation: introBrighten 1.15s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-intro-spark {
+  animation: introSparkFlare 0.95s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-intro-bloom {
+  animation: introLightBloom 1.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-intro-content {
+  animation: introContentUp 1.15s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.animate-intro-actions {
+  animation: introContentUp 1.35s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* Custom Leaflet dark-matter map & marker polish */
 .gangwon-map-marker {
   background: transparent !important;
   border: none !important;
 }
 
 .leaflet-container {
-  font-family: var(--font-sans) !important;
-  background-color: #eef2f6 !important;
+  font-family: var(--font) !important;
+  background-color: #070F1B !important;
   width: 100%;
   height: 100%;
 }
@@ -48,8 +186,13 @@
 
 .leaflet-control-attribution {
   font-size: 9px !important;
-  background: rgba(255, 255, 255, 0.8) !important;
+  background: rgba(7, 15, 27, 0.78) !important;
+  color: #7D8899 !important;
   padding: 1px 5px !important;
+}
+
+.leaflet-control-attribution a {
+  color: #AAB4C3 !important;
 }
 
 /* Hide scrollbars cleanly in horizontal chip scrollers */
@@ -66,5 +209,6 @@
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }

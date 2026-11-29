@@ -1,4 +1,6 @@
-export type TabId = 'explore' | 'diagnose' | 'proposal' | 'activity';
+export type UserRole = 'founder' | 'owner';
+
+export type TabId = 'explore' | 'trend' | 'proposal' | 'diagnose' | 'promo' | 'activity';
 
 export type DistrictFilter = 'all' | 'chuncheon' | 'wonju';
 export type PurposeFilter = 'all' | '생일카페' | '팝업스토어' | '전시' | '공방';
@@ -17,6 +19,12 @@ export interface VacantSpace {
   pyeong: number;
   sqm: number;
   dailyPrice: number;
+  depositMan?: number;
+  monthlyRentMan?: number;
+  maintenanceNote?: string;
+  sourceName?: string;
+  verifiedDate?: string;
+  listingKind?: 'available' | 'candidate';
   purposes: Array<'생일카페' | '팝업스토어' | '전시' | '공방'>;
   facilities: string[];
   highlight: string;
@@ -125,4 +133,57 @@ export interface ProposalDocument {
       closingNote: string;
     };
   };
+}
+
+export interface TrendRecommendation {
+  source: 'gemini' | 'simulation';
+  trendScore: number;
+  statusLabel: string;
+  isRising: boolean;
+  headline: string;
+  summary: string;
+  recommendedPyeongRange: {
+    min: number;
+    max: number;
+    label: string;
+  };
+  recommendedMaxDailyPrice: number;
+  seasonalKeywords: string[];
+  hashtags: string[];
+  visitorLessons: string[];
+  dataBreakdown: Array<{
+    label: string;
+    gangwonValue: number;
+    nationalAvg: number;
+  }>;
+  sourceCitation: string;
+}
+
+export type PromoLayoutStyle = 'editorial' | 'arch' | 'ticket' | 'zine' | 'minimal' | 'neon';
+
+export interface PromoDesignSpec {
+  layoutStyle: PromoLayoutStyle;
+  bgStart: string;
+  bgEnd: string;
+  cardBg: string;
+  textPrimary: string;
+  textSecondary: string;
+  accent: string;
+  titleFont: 'ChusaSarang' | 'Pretendard';
+  motifSvg: string;
+  moodTag: string;
+}
+
+export interface PromoKit {
+  source: 'gemini' | 'simulation';
+  posterHeadline: string;
+  posterSubheadline: string;
+  posterTagline: string;
+  instagramCaption: string;
+  hashtags: string[];
+  localCommunityPost: string;
+  bannerHeadline: string;
+  bannerSubtext: string;
+  visitorBenefit: string;
+  designSpec?: PromoDesignSpec;
 }

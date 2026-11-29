@@ -68,7 +68,7 @@ service cloud.firestore {
         && data.floor is string && data.floor.size() >= 1 && data.floor.size() <= 20
         && data.pyeong is number && data.pyeong >= 1 && data.pyeong <= 500
         && data.sqm is number && data.sqm >= 1 && data.sqm <= 2000
-        && data.dailyPrice is int && data.dailyPrice >= 10000 && data.dailyPrice <= 5000000
+        && data.dailyPrice is int && data.dailyPrice >= 5000 && data.dailyPrice <= 5000000
         && data.purposes is list && data.purposes.size() >= 1 && data.purposes.size() <= 6
         && data.purposes[0] is string && data.purposes[0].size() <= 30
         && data.facilities is list && data.facilities.size() >= 1 && data.facilities.size() <= 10
@@ -101,7 +101,7 @@ service cloud.firestore {
         && data.features is string && data.features.size() >= 1 && data.features.size() <= 400
         && data.summaryTitle is string && data.summaryTitle.size() >= 2 && data.summaryTitle.size() <= 200
         && data.headline is string && data.headline.size() >= 2 && data.headline.size() <= 200
-        && data.recommendedDailyRate is int && data.recommendedDailyRate >= 10000 && data.recommendedDailyRate <= 5000000
+        && data.recommendedDailyRate is int && data.recommendedDailyRate >= 5000 && data.recommendedDailyRate <= 5000000
         && data.monthlyPotentialRevenue is int && data.monthlyPotentialRevenue >= 0 && data.monthlyPotentialRevenue <= 100000000
         && data.createdAt is timestamp;
     }

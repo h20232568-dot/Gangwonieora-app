@@ -13,12 +13,12 @@ export function SpaceImage({ src, alt, className = '' }: SpaceImageProps) {
   if (hasError || !src) {
     return (
       <div
-        className={`flex flex-col items-center justify-center bg-gradient-to-br from-slate-100 via-slate-50 to-emerald-50/60 text-slate-400 ${className}`}
+        className={`flex flex-col items-center justify-center bg-[#1B2F4A] text-[#AAB4C3] ${className}`}
         role="img"
         aria-label={alt}
       >
-        <Building2 className="w-7 h-7 text-slate-400 mb-1.5" strokeWidth={1.5} />
-        <span className="text-xs font-medium text-slate-500 px-3 text-center truncate max-w-full">
+        <Building2 className="w-7 h-7 text-[#7CC4FF] mb-1.5" strokeWidth={1.6} />
+        <span className="text-xs font-medium text-[#AAB4C3] px-3 text-center truncate max-w-full">
           {alt}
         </span>
       </div>

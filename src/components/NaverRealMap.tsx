@@ -46,26 +46,31 @@ const DISTRICT_CENTERS: Record<DistrictFilter, { lat: number; lng: number; zoom:
   wonju: { lat: 37.3484, lng: 127.9475, zoom: 16 },
 };
 
-function createNaverStyleMarkerHtml(space: VacantSpace, isSelected: boolean): string {
+function createDarkMarkerHtml(space: VacantSpace, isSelected: boolean): string {
   const manWon = (space.dailyPrice / 10000).toFixed(space.dailyPrice % 10000 === 0 ? 0 : 1);
-  const bg = isSelected ? '#03C75A' : '#FFFFFF';
-  const text = isSelected ? '#FFFFFF' : '#0F172A';
-  const border = isSelected ? '#029E48' : '#03C75A';
-  const badgeBg = isSelected ? '#FFFFFF' : '#03C75A';
-  const badgeText = isSelected ? '#03C75A' : '#FFFFFF';
+  const isCandidate = space.listingKind === 'candidate';
+
+  const bg = isSelected ? '#FFC94A' : '#13233A';
+  const text = isSelected ? '#0B1626' : isCandidate ? '#AAB4C3' : '#F2F4F6';
+  const borderColor = isSelected ? '#FFE29A' : isCandidate ? '#7CC4FF' : '#FFC94A';
+  const borderStyle = isCandidate && !isSelected ? 'dashed' : 'solid';
+  const badgeBg = isSelected ? '#0B1626' : isCandidate ? '#11365F' : '#3A2911';
+  const badgeText = isSelected ? '#FFC94A' : isCandidate ? '#7CC4FF' : '#FFC94A';
   const shadow = isSelected
-    ? '0 8px 22px rgba(3,199,90,0.38)'
-    : '0 3px 10px rgba(15,23,42,0.18)';
+    ? '0 0 0 2px rgba(255,201,74,0.45), 0 8px 22px rgba(0,0,0,0.55)'
+    : '0 4px 12px rgba(0,0,0,0.42)';
+
+  const badgeLabel = !space.isSeeded ? '신' : isCandidate ? '후' : '실';
 
   return `
     <div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-100%);cursor:pointer;">
-      <div style="display:flex;align-items:center;gap:5px;background:${bg};color:${text};border:1.5px solid ${border};border-radius:9999px;padding:3px 9px 3px 4px;font-size:11px;font-weight:700;white-space:nowrap;box-shadow:${shadow};line-height:1.2;">
-        <span style="display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:9999px;background:${badgeBg};color:${badgeText};font-size:9px;font-weight:800;">
-          ${space.isSeeded ? 'N' : '신'}
+      <div style="display:flex;align-items:center;gap:5px;background:${bg};color:${text};border:1.5px ${borderStyle} ${borderColor};border-radius:10px;padding:3px 8px 3px 4px;font-size:11px;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;box-shadow:${shadow};line-height:1.25;">
+        <span style="display:inline-flex;align-items:center;justify-content:center;width:16px;height:16px;border-radius:6px;background:${badgeBg};color:${badgeText};font-size:9px;font-weight:800;">
+          ${badgeLabel}
         </span>
         <span>일 ${manWon}만 · ${space.pyeong}평</span>
       </div>
-      <div style="width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:6px solid ${border};margin-top:-1px;"></div>
+      <div style="width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-top:6px solid ${borderColor};margin-top:-1px;"></div>
     </div>
   `;
 }
@@ -147,7 +152,7 @@ export function NaverRealMap({
         position: new window.naver!.maps.LatLng(space.coords.lat, space.coords.lng),
         map: naverMapRef.current,
         icon: {
-          content: createNaverStyleMarkerHtml(space, isSelected),
+          content: createDarkMarkerHtml(space, isSelected),
           anchor: new window.naver!.maps.Point(0, 0),
         },
         zIndex: isSelected ? 100 : 10,
@@ -159,7 +164,7 @@ export function NaverRealMap({
     });
   }, [mapEngine, spaces, selectedSpaceId, onSelectSpace]);
 
-  // Naver-style clean bright map tiles via same-origin server proxy (/api/tiles -> Carto Voyager / OSM)
+  // Dark-Matter Leaflet tiles via same-origin server proxy (/api/tiles?theme=dark -> Carto dark_all -> OSM)
   useEffect(() => {
     if (mapEngine !== 'leaflet' || !mapContainerRef.current) return;
 
@@ -172,7 +177,7 @@ export function NaverRealMap({
       attributionControl: true,
     });
 
-    const tileLayer = L.tileLayer('/api/tiles/{z}/{x}/{y}', {
+    const tileLayer = L.tileLayer('/api/tiles/{z}/{x}/{y}?theme=dark', {
       attribution: '&copy; OpenStreetMap &copy; CARTO',
       maxZoom: 19,
       maxNativeZoom: 19,
@@ -188,7 +193,7 @@ export function NaverRealMap({
 
       if (tileStage === 0) {
         tileStage = 1;
-        tileLayer.setUrl('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png');
+        tileLayer.setUrl('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png');
       } else if (tileStage === 1) {
         tileStage = 2;
         tileLayer.setUrl('https://tile.openstreetmap.org/{z}/{x}/{y}.png');
@@ -228,14 +233,14 @@ export function NaverRealMap({
       const isSelected = space.id === selectedSpaceId;
       const icon = L.divIcon({
         className: 'gangwon-map-marker',
-        html: createNaverStyleMarkerHtml(space, isSelected),
+        html: createDarkMarkerHtml(space, isSelected),
         iconSize: [0, 0],
         iconAnchor: [0, 0],
       });
 
       const marker = L.marker([space.coords.lat, space.coords.lng], {
         icon,
-        zIndexOffset: isSelected ? 500 : 0,
+        zIndexOffset: isSelected ? 500 : space.listingKind === 'available' ? 50 : 0,
       })
         .addTo(map)
         .on('click', () => onSelectSpace(space));
@@ -251,7 +256,7 @@ export function NaverRealMap({
         const bounds = L.latLngBounds(spaces.map((s) => [s.coords.lat, s.coords.lng]));
         leafletMapRef.current.fitBounds(bounds, { padding: [44, 44], maxZoom: 14 });
       } else {
-        leafletMapRef.current.flyTo([target.lat, target.lng], target.zoom, { duration: 0.45 });
+        leafletMapRef.current.flyTo([target.lat, target.lng], target.zoom, { duration: 0.4 });
       }
     } else if (mapEngine === 'naver' && naverMapRef.current && window.naver?.maps) {
       naverMapRef.current.setCenter(new window.naver.maps.LatLng(target.lat, target.lng));
@@ -268,8 +273,8 @@ export function NaverRealMap({
       const currentZoom = leafletMapRef.current.getZoom();
       leafletMapRef.current.flyTo(
         [space.coords.lat, space.coords.lng],
-        Math.max(currentZoom, 15),
-        { duration: 0.35 }
+        Math.max(currentZoom, 16),
+        { duration: 0.3 }
       );
     } else if (mapEngine === 'naver' && naverMapRef.current && window.naver?.maps) {
       naverMapRef.current.panTo(new window.naver.maps.LatLng(space.coords.lat, space.coords.lng));
@@ -315,21 +320,16 @@ export function NaverRealMap({
       );
 
   return (
-    <div className="relative w-full h-full">
-      <div
-        ref={mapContainerRef}
-        className={`w-full h-full z-0 ${
-          mapEngine === 'leaflet' ? 'saturate-[1.06] brightness-[1.02]' : ''
-        }`}
-      />
+    <div className="relative w-full h-full bg-[#070F1B]">
+      <div ref={mapContainerRef} className="w-full h-full z-0" />
 
-      {/* Naver-Style Stacked Right Controls */}
-      <div className="absolute right-2.5 top-2.5 z-[400] bg-white/95 backdrop-blur-md border border-slate-200 rounded-xl shadow-sm overflow-hidden flex flex-col divide-y divide-slate-200">
+      {/* Dark Stacked Right Controls */}
+      <div className="absolute right-3 top-3 z-[400] bg-[#13233A]/95 backdrop-blur-md border border-[#2A3B55] rounded-xl shadow-card-dark overflow-hidden flex flex-col divide-y divide-[#2A3B55]">
         <button
           type="button"
           onClick={handleZoomIn}
           aria-label="지도 확대"
-          className="w-8 h-8 flex items-center justify-center text-slate-700 hover:bg-slate-50 active:bg-slate-100"
+          className="w-9 h-9 flex items-center justify-center text-[#F2F4F6] hover:bg-[#1B2F4A]"
         >
           <Plus className="w-4 h-4" />
         </button>
@@ -337,7 +337,7 @@ export function NaverRealMap({
           type="button"
           onClick={handleZoomOut}
           aria-label="지도 축소"
-          className="w-8 h-8 flex items-center justify-center text-slate-700 hover:bg-slate-50 active:bg-slate-100"
+          className="w-9 h-9 flex items-center justify-center text-[#F2F4F6] hover:bg-[#1B2F4A]"
         >
           <Minus className="w-4 h-4" />
         </button>
@@ -345,23 +345,25 @@ export function NaverRealMap({
           type="button"
           onClick={handleRecenter}
           aria-label="상권 중심으로 이동"
-          className="w-8 h-8 flex items-center justify-center text-[#03C75A] hover:bg-slate-50 active:bg-slate-100"
+          className="w-9 h-9 flex items-center justify-center text-[#FFC94A] hover:bg-[#1B2F4A]"
         >
           <LocateFixed className="w-4 h-4" />
         </button>
       </div>
 
-      {/* Direct Naver Map Link in Top-Left */}
-      <a
-        href={naverLinkUrl}
-        target="_blank"
-        rel="noopener noreferrer"
-        className="absolute left-2.5 top-2.5 z-[400] inline-flex items-center gap-1.5 px-2.5 py-1.5 bg-[#03C75A] hover:bg-[#02b350] text-white text-[11px] font-bold rounded-xl shadow-sm transition-colors whitespace-nowrap"
-      >
-        <span className="font-extrabold">N</span>
-        <span>네이버 지도 앱에서 열기</span>
-        <ExternalLink className="w-3 h-3" />
-      </a>
+      {/* Top-Left Naver Map Link */}
+      <div className="absolute left-3 top-3 z-[400]">
+        <a
+          href={naverLinkUrl}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-[#13233A]/95 hover:bg-[#1B2F4A] border border-[#2A3B55] text-[#F2F4F6] text-[11px] font-semibold rounded-xl shadow-card-dark transition-colors whitespace-nowrap"
+        >
+          <span className="font-extrabold text-[#3DD68C]">N</span>
+          <span>네이버 지도에서 열기</span>
+          <ExternalLink className="w-3 h-3 text-[#AAB4C3]" />
+        </a>
+      </div>
     </div>
   );
 }

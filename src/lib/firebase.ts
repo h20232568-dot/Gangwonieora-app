@@ -167,40 +167,43 @@ function makeDocId(prefix: string): string {
 }
 
 export async function seedStarterSpacesIfMissing(currentUserUid: string): Promise<void> {
-  for (const space of VACANT_SPACES) {
-    const ref = doc(db, 'spaces', space.id);
-    try {
-      const snap = await getDoc(ref);
-      if (!snap.exists()) {
-        await setDoc(ref, {
-          id: space.id,
-          ownerUid: currentUserUid,
-          name: space.name,
-          shortLabel: space.shortLabel,
-          district: space.district,
-          districtName: space.districtName,
-          address: space.address,
-          floor: space.floor,
-          pyeong: space.pyeong,
-          sqm: space.sqm,
-          dailyPrice: space.dailyPrice,
-          purposes: space.purposes,
-          facilities: space.facilities,
-          highlight: space.highlight,
-          landlordNote: space.landlordNote,
-          footTraffic: space.footTraffic,
-          imageKey: space.imageKey,
-          lat: space.coords.lat,
-          lng: space.coords.lng,
-          isSeeded: true,
-          createdAt: serverTimestamp(),
-          updatedAt: serverTimestamp(),
-        });
+  const starterSample = VACANT_SPACES.filter((s) => s.listingKind === 'available').slice(0, 6);
+  await Promise.all(
+    starterSample.map(async (space) => {
+      const ref = doc(db, 'spaces', space.id);
+      try {
+        const snap = await getDoc(ref);
+        if (!snap.exists()) {
+          await setDoc(ref, {
+            id: space.id,
+            ownerUid: currentUserUid,
+            name: space.name,
+            shortLabel: space.shortLabel,
+            district: space.district,
+            districtName: space.districtName,
+            address: space.address,
+            floor: space.floor,
+            pyeong: space.pyeong,
+            sqm: space.sqm,
+            dailyPrice: Math.max(5000, Math.round(space.dailyPrice)),
+            purposes: space.purposes,
+            facilities: space.facilities,
+            highlight: space.highlight,
+            landlordNote: space.landlordNote,
+            footTraffic: space.footTraffic,
+            imageKey: space.imageKey,
+            lat: space.coords.lat,
+            lng: space.coords.lng,
+            isSeeded: true,
+            createdAt: serverTimestamp(),
+            updatedAt: serverTimestamp(),
+          });
+        }
+      } catch (error) {
+        console.warn(`Starter seed skipped for ${space.id}:`, error);
       }
-    } catch (error) {
-      handleFirestoreError(error, OperationType.CREATE, `spaces/${space.id}`);
-    }
-  }
+    })
+  );
 }
 
 export interface RegisterSpacePayload {
@@ -228,7 +231,7 @@ export async function registerSpaceInDb(
   const spaceId = makeDocId('space');
   const shortLabel = `${payload.districtName.split(' ')[1] || payload.districtName} ${payload.floor}`.slice(0, 40);
   const sqm = Number((payload.pyeong * 3.3058).toFixed(1));
-  const dailyPrice = Math.max(10000, Math.round(payload.dailyPrice));
+  const dailyPrice = Math.max(5000, Math.round(payload.dailyPrice));
 
   const docData = {
     id: spaceId,
@@ -292,7 +295,7 @@ export async function saveDiagnosisInDb(
       features: input.features.slice(0, 400),
       summaryTitle: report.summaryTitle.slice(0, 200),
       headline: report.districtInsight.headline.slice(0, 200),
-      recommendedDailyRate: Math.max(10000, Math.round(report.pricingSimulation.recommendedDailyRate)),
+      recommendedDailyRate: Math.max(5000, Math.round(report.pricingSimulation.recommendedDailyRate)),
       monthlyPotentialRevenue: Math.max(0, Math.round(report.pricingSimulation.monthlyPotentialRevenue)),
       createdAt: serverTimestamp(),
     });
@@ -341,7 +344,7 @@ export async function submitProposalInDb(
         floor: space.floor.slice(0, 20),
         pyeong: space.pyeong,
         sqm: space.sqm,
-        dailyPrice: Math.max(10000, Math.round(space.dailyPrice)),
+        dailyPrice: Math.max(5000, Math.round(space.dailyPrice)),
         purposes: space.purposes.slice(0, 6),
         facilities: space.facilities.slice(0, 10),
         highlight: space.highlight.slice(0, 200),
@@ -409,6 +412,8 @@ export async function updateProposalStatusInDb(
 }
 
 export function mapFirestoreSpace(data: Record<string, unknown>): VacantSpace {
+  const id = String(data.id);
+  const starterMatch = VACANT_SPACES.find((s) => s.id === id);
   const imageKey = (
     ['glass', 'vintage', 'concrete', 'workshop'].includes(String(data.imageKey))
       ? String(data.imageKey)
@@ -416,7 +421,7 @@ export function mapFirestoreSpace(data: Record<string, unknown>): VacantSpace {
   ) as SpaceImageKey;
 
   return {
-    id: String(data.id),
+    id,
     ownerUid: String(data.ownerUid || 'seed_landlord'),
     name: String(data.name || ''),
     shortLabel: String(data.shortLabel || ''),
@@ -427,6 +432,12 @@ export function mapFirestoreSpace(data: Record<string, unknown>): VacantSpace {
     pyeong: Number(data.pyeong || 20),
     sqm: Number(data.sqm || 66),
     dailyPrice: Number(data.dailyPrice || 70000),
+    depositMan: starterMatch?.depositMan,
+    monthlyRentMan: starterMatch?.monthlyRentMan,
+    maintenanceNote: starterMatch?.maintenanceNote,
+    sourceName: starterMatch?.sourceName || (Boolean(data.isSeeded) ? '네이버 부동산' : undefined),
+    verifiedDate: starterMatch?.verifiedDate,
+    listingKind: starterMatch?.listingKind || 'available',
     purposes: Array.isArray(data.purposes)
       ? (data.purposes as VacantSpace['purposes'])
       : ['팝업스토어'],

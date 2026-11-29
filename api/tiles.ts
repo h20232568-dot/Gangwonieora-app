@@ -13,6 +13,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const z = Number(Array.isArray(req.query?.z) ? req.query.z[0] : req.query?.z);
   const x = Number(Array.isArray(req.query?.x) ? req.query.x[0] : req.query?.x);
   const y = Number(Array.isArray(req.query?.y) ? req.query.y[0] : req.query?.y);
+  const theme = String(Array.isArray(req.query?.theme) ? req.query.theme[0] : req.query?.theme || 'dark');
 
   if (!Number.isInteger(z) || !Number.isInteger(x) || !Number.isInteger(y) || z < 0 || z > 19) {
     return res.status(400).send('Invalid tile coordinates');
@@ -25,8 +26,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   }
 
   const sub = ['a', 'b', 'c', 'd'][(x + y) % 4];
+  const cartoStyle = theme === 'light' ? 'rastertiles/voyager' : 'dark_all';
   const urls = [
-    `https://${sub}.basemaps.cartocdn.com/rastertiles/voyager/${z}/${x}/${y}.png`,
+    `https://${sub}.basemaps.cartocdn.com/${cartoStyle}/${z}/${x}/${y}.png`,
     `https://tile.openstreetmap.org/${z}/${x}/${y}.png`,
   ];
 

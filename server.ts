@@ -4,6 +4,16 @@ import { fileURLToPath } from 'url';
 import dotenv from 'dotenv';
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { createServer as createViteServer } from 'vite';
+import {
+  buildFallbackDiagnosis,
+  buildFallbackPromo,
+  buildFallbackProposal,
+  buildFallbackTrend,
+  DiagnoseRequestBody,
+  PromoRequestBody,
+  ProposalRequestBody,
+  TrendRequestBody,
+} from './src/lib/aiFallback';
 
 dotenv.config();
 
@@ -36,165 +46,6 @@ async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   ]);
 }
 
-interface DiagnoseRequestBody {
-  location?: string;
-  floor?: string;
-  pyeong?: number | string;
-  features?: string;
-  hasPhoto?: boolean;
-}
-
-interface ProposalRequestBody {
-  spaceName?: string;
-  spaceAddress?: string;
-  spaceFloor?: string;
-  spacePyeong?: number;
-  spaceDailyPrice?: number;
-  period?: string;
-  budget?: string;
-  intent?: string;
-  applicantName?: string;
-}
-
-function buildFallbackDiagnosis(input: DiagnoseRequestBody) {
-  const location = (input.location || '강원특별자치도 춘천시 조양동 명동길').trim();
-  const floor = (input.floor || '1층').trim();
-  const pyeong = Number(input.pyeong) || 25;
-  const features = (input.features || '전면 통유리, 냉난방기 완비').trim();
-
-  const isWonju = location.includes('원주') || location.includes('중앙동') || location.includes('일산동');
-  const isFirstFloor = floor.includes('1층') || floor === '1';
-
-  const districtLabel = isWonju ? '원주 중앙동·문화의거리 권역' : '춘천 명동·조양동 권역';
-  const nearbyUniv = isWonju ? '연세대 미래캠퍼스·상지대·강릉원주대 학생층 및 주말 나들이객' : '강원대·한림대 대학생 및 경춘선 ITX 주말 관광객';
-
-  const basePerPyeong = isFirstFloor ? 3300 : 2300;
-  const dailyRecommended = Math.round((pyeong * basePerPyeong) / 5000) * 5000;
-  const clampedDaily = Math.max(45000, Math.min(180000, dailyRecommended));
-  const threeDayPackage = Math.round((clampedDaily * 3 * 0.92) / 5000) * 5000;
-  const weeklyPackage = Math.round((clampedDaily * 7 * 0.82) / 5000) * 5000;
-  const monthlySimulated = clampedDaily * 14;
-
-  return {
-    source: 'simulation' as const,
-    summaryTitle: `${districtLabel} ${floor} ${pyeong}평 상가 공실 활용 진단`,
-    districtInsight: {
-      headline: `${districtLabel} 주말·방과 후 청년 유입 밀집 구역`,
-      demographics: `${nearbyUniv} 중심의 1030 방문객 비중이 약 68%를 차지합니다. 특히 금~일요일 오후 13시~19시 사이 SNS 검색 후 목적형 방문(팝업·생일카페·전시) 비율이 높아, 1층뿐 아니라 ${floor} 공간도 온라인 사전 홍보와 결합 시 집객력이 충분합니다.`,
-      footTrafficPeak: isWonju
-        ? '평일 16:00~20:00 (하교·퇴근 유입) / 주말 12:00~18:00 (중앙시장·문화의거리 연계 방문)'
-        : '평일 15:00~19:30 (강원대·한림대 하교 유입) / 주말 11:30~18:30 (춘천역·명동 관광 동선)',
-      spaceStrength: `입력하신 '${features}' 조건과 ${pyeong}평 규모는 20~40명 동시 체류 및 포토존·진열대 동선 분리에 유리한 스펙입니다.`,
-    },
-    topPurposes: [
-      {
-        rank: 1,
-        category: isFirstFloor ? '아이돌·캐릭터 생일카페 및 팬덤 팝업' : '로컬 크리에이터 굿즈·브랜드 팝업스토어',
-        fitScore: '적합도 최상',
-        reason: isFirstFloor
-          ? `${floor} 접근성과 '${features}' 특성이 팬덤 컵홀더 이벤트 및 외부 포토월·입간판 노출에 최적화되어 있습니다.`
-          : `${pyeong}평의 넉넉한 공간감을 활용해 상품 진열 존과 체험·포토 존을 분리하기 좋으며, SNS 목적성 방문객 유치에 강점이 있습니다.`,
-        expectedVisitors: '주말 기준 일 120~200명 방문 예상',
-      },
-      {
-        rank: 2,
-        category: isFirstFloor ? '시즌 테마 로컬 팝업스토어' : '청년·대학생 소규모 전시 및 플리마켓',
-        fitScore: '수익 안정형',
-        reason: `3~7일 단기 운영 시 초기 인테리어 부담 없이 가벽·행거만으로 연출이 가능해 대학 동아리 및 지역 소상공인 수요가 꾸준합니다.`,
-        expectedVisitors: '주말 기준 일 80~140명 방문 예상',
-      },
-      {
-        rank: 3,
-        category: '원데이 클래스 공방 (향수·터프팅·베이킹 비조리)',
-        fitScore: '평일 가동형',
-        reason: `평일 낮·저녁 시간대 소규모 예약제로 운영되어 소음 민원 부담이 적고, 주말 팝업 공백기를 메우는 데 적합합니다.`,
-        expectedVisitors: '회차당 8~15명 예약제 운영',
-      },
-    ],
-    pricingSimulation: {
-      recommendedDailyRate: clampedDaily,
-      threeDayRate: threeDayPackage,
-      weeklyRate: weeklyPackage,
-      marketComparison: `${districtLabel} 유사 평수(${pyeong}평대) 단기 대관 시세 대비 합리적인 진입가로 설정되어 청년 기획자 매칭 전환율이 높을 것으로 분석됩니다.`,
-      monthlyPotentialRevenue: monthlySimulated,
-      assumedOperatingDays: 14,
-      vacancyLossSaved: `장기 공실 유지 시 월 관리비·기회비용 부담이 지속되나, 월 14일 단기 가동 시 관리비 충당 및 약 ${(monthlySimulated / 10000).toLocaleString()}만 원 수준의 유휴 수익 창출이 가능합니다.`,
-    },
-    setupTips: [
-      {
-        title: '벽면 무타공 레일 및 포스터 레지스터 설치',
-        detail: '청년 기획자들이 못질 없이 현수막·포스터를 걸 수 있도록 기본 와이어 레일을 구비하면 원상복구 분쟁을 90% 이상 예방할 수 있습니다.',
-      },
-      {
-        title: '대용량 멀티탭 및 포토존용 기본 조명 확보',
-        detail: '팝업·생일카페 운영 시 냉장 쇼케이스, 포토부스, 음향기기 전력 수요가 높으므로 콘센트 위치 안내와 기본 주광색/전구색 조명 점등 상태를 점검해 주세요.',
-      },
-      {
-        title: '단기 대여 표준 체크리스트 및 보증금 안내 명시',
-        detail: '보증금(일 대여료의 100~150%)과 쓰레기 종량제 분리배출 규칙, 퇴실 전 원상복구 사진 인증 절차를 사전에 안내하면 신뢰도가 크게 올라갑니다.',
-      },
-    ],
-  };
-}
-
-function buildFallbackProposal(input: ProposalRequestBody) {
-  const spaceName = (input.spaceName || '춘천 명동 입구 1층 통유리 상가').trim();
-  const spaceAddress = (input.spaceAddress || '강원특별자치도 춘천시 조양동 명동길 18').trim();
-  const spaceFloor = (input.spaceFloor || '1층').trim();
-  const spacePyeong = Number(input.spacePyeong) || 25;
-  const dailyPrice = Number(input.spaceDailyPrice) || 80000;
-  const period = (input.period || '2026년 12월 4일 ~ 12월 6일 (3일간)').trim();
-  const budget = (input.budget || `총 ${((dailyPrice * 3) / 10000).toLocaleString()}만 원 내외 (보증금 별도 예치)`).trim();
-  const intent = (
-    input.intent ||
-    '춘천 명동 공간에서 3일간 아이돌 생일카페를 열고 싶어요. 컵홀더 이벤트와 포토존을 운영할 예정입니다.'
-  ).trim();
-  const applicantName = (input.applicantName || '강원 청년문화기획팀 이어').trim();
-
-  const isWonju = spaceAddress.includes('원주') || spaceName.includes('원주');
-  const commercialArea = isWonju ? '원주 중앙동 및 중앙시장·문화의거리' : '춘천 명동 및 조양동·육림고개';
-  const depositAmount = Math.max(150000, dailyPrice * 2);
-
-  return {
-    source: 'simulation' as const,
-    documentTitle: `[공간 단기 대여 요청서] ${spaceName} 단기 문화·팝업 행사 기획안`,
-    recipient: `${spaceName} 건물주 귀하`,
-    sender: applicantName,
-    createdDate: '2026년 11월 14일',
-    sections: {
-      overviewAndPurpose: {
-        title: '1. 행사 개요 및 운영 목적',
-        eventName: `${spaceName} 청년 문화·팝업 이벤트`,
-        period,
-        locationSummary: `${spaceAddress} (${spaceFloor}, 약 ${spacePyeong}평)`,
-        content: `안녕하십니까, ${applicantName}입니다. 귀하께서 소유하신 '${spaceName}' 공간을 활용하여 '${intent}' 목적의 건전하고 활기찬 단기 문화 행사를 기획하고자 정중히 공간 대여를 요청드립니다.\n\n이번 행사는 ${commercialArea} 일대를 찾는 대학생 및 주말 방문객들에게 새로운 볼거리와 문화 경험을 제공하는 동시에, 도심 유휴 공간에 일시적이지만 밀도 높은 활력을 불어넣는 것을 목표로 합니다. 단순 유흥이나 과도한 소음을 동반하는 행사가 아닌, 사전 예약 및 질서 있는 동선 관리로 운영되는 소규모 문화 이벤트입니다.`,
-      },
-      expectedImpact: {
-        title: '2. 예상 방문객 및 주변 상권 긍정적 파급효과',
-        estimatedVisitors: '운영 기간 내 일 평균 120명 ~ 180명 (사전 안내 기반 분산 방문)',
-        content: `행사 기간 동안 SNS 및 팬·청년 커뮤니티 사전 안내를 통해 20대 대학생과 외지 방문객의 목적성 방문이 이어질 것으로 예상됩니다. 방문객들이 행사장 체류 전후로 ${commercialArea} 내 인근 카페, 음식점, 소품샵을 자연스럽게 함께 이용하게 되어 골목 상권 활성화에 실질적인 보탬이 됩니다.\n\n특히 외관과 쇼윈도가 정돈된 상태로 운영되므로 공실 상태일 때보다 건물 전체의 인상과 상권 활력이 크게 개선되며, 향후 장기 임차 희망자에게도 해당 상가의 집객 잠재력을 입증하는 긍정적인 레퍼런스가 됩니다.`,
-      },
-      safetyAndRestoration: {
-        title: '3. 공간 원상복구 및 시설 안전 관리 서약',
-        depositPlan: `이행 보증금 ${depositAmount.toLocaleString()}원 사전 예치 (퇴실 점검 완료 즉시 100% 반환)`,
-        pledges: [
-          '무타공·무훼손 설치 원칙: 벽면, 천장, 바닥에 못질, 타카, 강력 양면테이프 사용을 일절 금지하며, 마스킹 테이프 및 자립형 스탠드/이젤만 사용합니다.',
-          '화재 및 전기 안전 준수: 화기·가스 버너 사용은 절대 불가하며, 기존 분전반 허용 용량 내에서만 조명 및 소형 가전을 연결하고 퇴실 시 전원을 전면 차단합니다.',
-          '소음·대기줄·청결 관리: 인근 점포 영업에 방해되지 않도록 외부 대기 인원은 상시 스태프가 정돈하며, 발생 쓰레기는 종량제 봉투에 분리수거하여 전량 외부 반출합니다.',
-          '즉시 배상 및 원상복구 서약: 대여 전후 공간 상태 사진을 상호 촬영·보관하며, 부주의로 인한 시설물 오염 및 파손 발생 시 예치 보증금 및 추가 실비로 100% 원상복구할 것을 서약합니다.',
-        ],
-      },
-      termsAndSettlement: {
-        title: '4. 희망 대여 조건 및 정산 계획',
-        proposedFee: budget,
-        scheduleDetail: `${period} (사전 세팅 입실: 시작일 오전 09:00 / 원상복구 퇴실: 종료일 오후 21:00)`,
-        settlementPlan: `계약 확정 시 대여료의 50%를 계약금으로 선입금하고, 행사 시작 전일까지 잔금 50% 및 원상복구 이행 보증금(${depositAmount.toLocaleString()}원)을 입금하겠습니다. 퇴실 시 건물주(또는 대리인) 입회하에 시설 점검을 마친 후 보증금을 정산 반환받는 투명한 절차를 따르겠습니다.`,
-        closingNote: `건물주님의 소중한 자산을 내 공간처럼 아끼며 안전하게 운영하겠습니다. 대여 가능 여부나 조율이 필요한 조건이 있다면 언제든 편하게 회신 부탁드립니다. 감사합니다.`,
-      },
-    },
-  };
-}
-
 async function startServer() {
   const app = express();
   app.use(express.json({ limit: '5mb' }));
@@ -207,13 +58,15 @@ async function startServer() {
     const z = Number(req.params.z);
     const x = Number(req.params.x);
     const y = Number(req.params.y);
+    const theme = String(req.query?.theme || 'dark');
     if (!Number.isInteger(z) || !Number.isInteger(x) || !Number.isInteger(y) || z < 0 || z > 19) {
       return res.status(400).send('Invalid tile coordinates');
     }
 
     const sub = ['a', 'b', 'c', 'd'][(x + y) % 4];
+    const cartoStyle = theme === 'light' ? 'rastertiles/voyager' : 'dark_all';
     const urls = [
-      `https://${sub}.basemaps.cartocdn.com/rastertiles/voyager/${z}/${x}/${y}.png`,
+      `https://${sub}.basemaps.cartocdn.com/${cartoStyle}/${z}/${x}/${y}.png`,
       `https://tile.openstreetmap.org/${z}/${x}/${y}.png`,
     ];
 
@@ -257,7 +110,7 @@ async function startServer() {
       const features = body.features || '전면 통유리, 냉난방기 완비';
 
       const prompt = `당신은 강원특별자치도(춘천 명동, 원주 중앙동 등) 원도심 상권 및 단기 팝업 공간 전문 AI 컨설턴트입니다.
-아래 건물주의 유휴 상가 정보를 바탕으로, 현실적이고 구체적이며 전문적인 'AI 공실 진단 리포트'를 한국어로 작성해 주세요.
+아래 건물주의 유휴 상가 정보를 바탕으로, 현실적이고 구체적이며 신뢰감 있는 'AI 공실 진단 리포트'를 한국어 해요체로 작성해 주세요.
 
 [입력 상가 정보]
 - 위치: ${location}
@@ -266,11 +119,15 @@ async function startServer() {
 - 현재 상태 및 특징: ${features}
 - 현장 사진 첨부 여부: ${body.hasPhoto ? '사진 업로드됨' : '텍스트 정보 기반'}
 
+[참고 실제 시장 데이터]
+- 춘천 명동 공실률 27.0%, 네이버 부동산 춘천 명동 16건 일 환산가 5천~13.3만 원
+- 원주 중앙동 네이버 부동산 16건 일 환산가 2.2만~26.7만 원
+
 요구사항:
 1. 주변 상권 및 유동인구 특성 분석 (강원대/한림대 또는 연세대/상지대 등 실제 지역 대학생·관광객·원도심 동선 반영)
 2. 해당 공간에 가장 적합한 추천 단기 활용 업종 TOP 3 (아이돌 생일카페, 로컬 굿즈 팝업, 전시, 공방 등 구체적으로)
 3. 주변 시세 대비 적정 일일/3일/주간 단기 임대료 추천(숫자 원 단위) 및 월 14일 가동 기준 예상 수익 시뮬레이션
-4. 청년 기획자 유치를 위한 실질적인 공간 세팅 팁 3가지 (큰 공사비 없이 원상복구 분쟁을 막고 매력을 높이는 방법)`;
+4. 청년 창업자 유치를 위한 실질적인 공간 세팅 팁 3가지 (큰 공사비 없이 원상복구 분쟁을 막고 매력을 높이는 방법)`;
 
       const response = await withTimeout(
         ai.models.generateContent({
@@ -279,7 +136,7 @@ async function startServer() {
           config: {
             thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
             systemInstruction:
-              '반드시 지정된 JSON 스키마에 맞춰 정확한 한국어로 응답하세요. 금액 필드(recommendedDailyRate, threeDayRate, weeklyRate, monthlyPotentialRevenue)는 반드시 원 단위의 정수로 출력하세요.',
+              '반드시 지정된 JSON 스키마에 맞춰 친근하고 신뢰감 있는 한국어 해요체로 응답하세요. 금액 필드(recommendedDailyRate, threeDayRate, weeklyRate, monthlyPotentialRevenue)는 반드시 원 단위의 정수로 출력하세요.',
             responseMimeType: 'application/json',
             responseSchema: {
               type: Type.OBJECT,
@@ -373,20 +230,21 @@ async function startServer() {
     }
 
     try {
-      const spaceName = body.spaceName || '춘천 명동 입구 1층 통유리 상가';
-      const spaceAddress = body.spaceAddress || '강원특별자치도 춘천시 조양동 명동길 18';
+      const spaceName = body.spaceName || '브라운5번가·카페베네 쪽 1층 10.3평';
+      const spaceAddress = body.spaceAddress || '강원특별자치도 춘천시 브라운5번가·카페베네 쪽';
       const spaceFloor = body.spaceFloor || '1층';
-      const spacePyeong = Number(body.spacePyeong) || 25;
-      const spaceDailyPrice = Number(body.spaceDailyPrice) || 80000;
+      const spacePyeong = Number(body.spacePyeong) || 24.2;
+      const spaceDailyPrice = Number(body.spaceDailyPrice) || 60000;
       const period = body.period || '2026년 12월 4일 ~ 12월 6일 (3일간)';
-      const budget = body.budget || `일 ${spaceDailyPrice.toLocaleString()}원 기준 총 ${(spaceDailyPrice * 3).toLocaleString()}원`;
+      const budget =
+        body.budget || `일 ${spaceDailyPrice.toLocaleString()}원 기준 총 ${(spaceDailyPrice * 3).toLocaleString()}원`;
       const intent =
         body.intent ||
         '춘천 명동 공간에서 3일간 아이돌 생일카페를 열고 싶어요. 컵홀더 이벤트와 포토존을 운영할 예정입니다.';
       const applicantName = body.applicantName || '강원 청년문화기획팀 이어';
 
-      const prompt = `당신은 청년 기획자(대학생·로컬 크리에이터)를 대신해 건물주를 설득하는 전문 공간 임대차 기획 에이전트입니다.
-보수적이거나 단기 임대에 걱정이 많은 원도심 건물주가 안심하고 흔쾌히 단기 대여를 수락할 수 있도록, 예의 바르고 격식 있으며 구체적인 안전·원상복구 대책이 담긴 '공간 사용 기획서 및 단기 대여 요청서'를 한국어로 작성해 주세요.
+      const prompt = `당신은 청년 창업자·기획자(대학생·로컬 크리에이터)를 대신해 건물주를 설득하는 전문 공간 임대차 기획 에이전트입니다.
+단기 임대에 걱정이 많은 원도심 건물주가 안심하고 흔쾌히 단기 대여를 수락할 수 있도록, 예의 바르고 구체적인 안전·원상복구 대책이 담긴 '공간 사용 기획서 및 단기 대여 요청서'를 한국어로 작성해 주세요.
 
 [신청 정보]
 - 대상 상가: ${spaceName} (${spaceAddress}, ${spaceFloor}, ${spacePyeong}평, 기준 일 대여료 ${spaceDailyPrice.toLocaleString()}원)
@@ -497,6 +355,254 @@ async function startServer() {
     } catch (error) {
       console.warn('Gemini proposal fallback triggered:', error instanceof Error ? error.message : error);
       return res.json(buildFallbackProposal(body));
+    }
+  });
+
+  app.post('/api/trends', async (req, res) => {
+    const body = (req.body || {}) as TrendRequestBody;
+    const ai = getGeminiClient();
+
+    if (!ai) {
+      return res.json(buildFallbackTrend(body));
+    }
+
+    try {
+      const districtLabel =
+        body.district === 'wonju'
+          ? '원주 중앙동·문화의거리'
+          : body.district === 'chuncheon'
+          ? '춘천 명동·육림고개'
+          : '춘천 명동 및 원주 중앙동';
+      const focus = (body.keyword || body.purpose || '생일카페 및 로컬 팝업').trim();
+
+      const prompt = `당신은 강원 원도심 상권 데이터 분석가입니다. 아래 실제 데이터를 바탕으로 '${districtLabel}'에서 '${focus}' 단기 창업/팝업을 준비하는 청년에게 데이터 기반 트렌드 추천을 한국어 해요체로 작성해 주세요.
+
+[기초 실제 데이터]
+- 춘천 명동 공실률 27.0%, 강원 20대 순유출 11,916명, 상업용 부동산 투자수익률 0.15%
+- 춘천 명동 네이버 부동산 실매물 16건: 10.3~67.2평, 1일 환산가 5,000원~133,000원 (평균 약 46,600원)
+- 원주 중앙동 네이버 부동산 실매물 16건: 12.4~79.9평, 1일 환산가 22,000원~267,000원 (평균 약 72,100원)`;
+
+      const response = await withTimeout(
+        ai.models.generateContent({
+          model: 'gemini-4-hydrogen',
+          contents: prompt,
+          config: {
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            systemInstruction:
+              '지정된 JSON 스키마를 준수하고 친근하고 명료한 한국어 해요체로 응답하세요. trendScore(0~100), min/max 평수, recommendedMaxDailyPrice, dataBreakdown 숫자는 반드시 정수입니다.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                trendScore: { type: Type.INTEGER },
+                statusLabel: { type: Type.STRING },
+                isRising: { type: Type.BOOLEAN },
+                headline: { type: Type.STRING },
+                summary: { type: Type.STRING },
+                recommendedPyeongRange: {
+                  type: Type.OBJECT,
+                  properties: {
+                    min: { type: Type.INTEGER },
+                    max: { type: Type.INTEGER },
+                    label: { type: Type.STRING },
+                  },
+                  required: ['min', 'max', 'label'],
+                },
+                recommendedMaxDailyPrice: { type: Type.INTEGER },
+                seasonalKeywords: { type: Type.ARRAY, items: { type: Type.STRING } },
+                hashtags: { type: Type.ARRAY, items: { type: Type.STRING } },
+                visitorLessons: { type: Type.ARRAY, items: { type: Type.STRING } },
+                dataBreakdown: {
+                  type: Type.ARRAY,
+                  items: {
+                    type: Type.OBJECT,
+                    properties: {
+                      label: { type: Type.STRING },
+                      gangwonValue: { type: Type.INTEGER },
+                      nationalAvg: { type: Type.INTEGER },
+                    },
+                    required: ['label', 'gangwonValue', 'nationalAvg'],
+                  },
+                },
+                sourceCitation: { type: Type.STRING },
+              },
+              required: [
+                'trendScore',
+                'statusLabel',
+                'isRising',
+                'headline',
+                'summary',
+                'recommendedPyeongRange',
+                'recommendedMaxDailyPrice',
+                'seasonalKeywords',
+                'hashtags',
+                'visitorLessons',
+                'dataBreakdown',
+                'sourceCitation',
+              ],
+            },
+          },
+        }),
+        18000
+      );
+
+      const parsed = JSON.parse((response.text || '{}').trim());
+      if (!parsed.headline || !parsed.dataBreakdown?.length) {
+        throw new Error('Incomplete AI trend');
+      }
+      if (Array.isArray(parsed.hashtags)) {
+        parsed.hashtags = parsed.hashtags.map((h: string) =>
+          String(h).trim().startsWith('#') ? String(h).trim() : `#${String(h).trim()}`
+        );
+      }
+
+      return res.json({ source: 'gemini', ...parsed });
+    } catch (error) {
+      console.warn('Gemini trend fallback triggered:', error instanceof Error ? error.message : error);
+      return res.json(buildFallbackTrend(body));
+    }
+  });
+
+  app.post('/api/promo', async (req, res) => {
+    const body = (req.body || {}) as PromoRequestBody;
+    const ai = getGeminiClient();
+
+    if (!ai) {
+      return res.json(buildFallbackPromo(body));
+    }
+
+    try {
+      const combinedRequest = `${body.mood || ''} ${body.customPrompt || ''} ${body.eventTitle || ''} ${body.description || ''}`;
+      const prompt = `당신은 강원 원도심 팝업스토어·생일카페·전시 브랜드의 수석 아트 디렉터이자 카피라이터입니다.
+사용자가 요구한 스타일·색감·일러스트·말투를 그대로 반영해서 완전히 새로운 포스터 디자인 스펙(layoutStyle, 컬러 팔레트, 맞춤 SVG 일러스트)과 SNS 홍보 문구 세트를 만들어 주세요.
+
+[행사 및 디자인 요청]
+- 공간명: ${body.spaceName || '춘천 명동 상가'}
+- 위치: ${body.spaceAddress || '강원특별자치도 춘천시 조양동'}
+- 행사 제목: ${body.eventTitle || '춘천 명동 겨울 팝업'}
+- 일정: ${body.period || '2026.12.04 - 12.06'}
+- 기본 무드: ${body.mood || '자유 스타일'}
+- 행사 소개: ${body.description || '굿즈 및 포토존 운영'}
+- 사용자 디자인·문구 특별 요청: ${body.customPrompt || '행사 성격에 가장 잘 어울리는 개성 있는 디자인과 말투로 제작해 주세요.'}
+
+[디자인 규칙]
+1. layoutStyle은 반드시 'editorial' | 'arch' | 'ticket' | 'zine' | 'minimal' | 'neon' 중 요청 분위기에 가장 어울리는 1개를 선택하세요.
+2. bgStart, bgEnd, cardBg, textPrimary, textSecondary, accent는 모두 #RRGGBB 6자리 헥스 코드로, 요청한 색감에 맞추고 textPrimary와 bgStart/bgEnd 대비가 4.5:1 이상 선명해야 합니다.
+3. titleFont는 전통/감성 서체면 'ChusaSarang', 모던/팝/아이돌/스트릿 느낌이면 'Pretendard'를 선택하세요.
+4. motifSvg는 viewBox="0 0 240 240" 규격의 깔끔한 벡터 SVG(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">...</svg>)로 요청된 소재를 4~8개 도형으로 그려 주세요. script나 외부 링크는 넣지 마세요.
+5. instagramCaption, localCommunityPost, bannerHeadline, posterSubheadline도 요청한 말투와 감성에 맞춰 매번 새롭게 작성하세요.`;
+
+      const response = await withTimeout(
+        ai.models.generateContent({
+          model: 'gemini-4-hydrogen',
+          contents: prompt,
+          config: {
+            thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+            systemInstruction:
+              '지정된 JSON 스키마를 준수하고 사용자 요청에 맞춰 매번 다른 컬러 팔레트, 레이아웃, SVG 일러스트, 톤앤매너로 응답하세요. posterHeadline은 18자 이내, posterSubheadline은 26자 이내로 간결하게 작성하세요.',
+            responseMimeType: 'application/json',
+            responseSchema: {
+              type: Type.OBJECT,
+              properties: {
+                posterHeadline: { type: Type.STRING },
+                posterSubheadline: { type: Type.STRING },
+                posterTagline: { type: Type.STRING },
+                instagramCaption: { type: Type.STRING },
+                hashtags: { type: Type.ARRAY, items: { type: Type.STRING } },
+                localCommunityPost: { type: Type.STRING },
+                bannerHeadline: { type: Type.STRING },
+                bannerSubtext: { type: Type.STRING },
+                visitorBenefit: { type: Type.STRING },
+                designSpec: {
+                  type: Type.OBJECT,
+                  properties: {
+                    layoutStyle: { type: Type.STRING },
+                    bgStart: { type: Type.STRING },
+                    bgEnd: { type: Type.STRING },
+                    cardBg: { type: Type.STRING },
+                    textPrimary: { type: Type.STRING },
+                    textSecondary: { type: Type.STRING },
+                    accent: { type: Type.STRING },
+                    titleFont: { type: Type.STRING },
+                    motifSvg: { type: Type.STRING },
+                    moodTag: { type: Type.STRING },
+                  },
+                  required: [
+                    'layoutStyle',
+                    'bgStart',
+                    'bgEnd',
+                    'cardBg',
+                    'textPrimary',
+                    'textSecondary',
+                    'accent',
+                    'titleFont',
+                    'motifSvg',
+                    'moodTag',
+                  ],
+                },
+              },
+              required: [
+                'posterHeadline',
+                'posterSubheadline',
+                'posterTagline',
+                'instagramCaption',
+                'hashtags',
+                'localCommunityPost',
+                'bannerHeadline',
+                'bannerSubtext',
+                'visitorBenefit',
+                'designSpec',
+              ],
+            },
+          },
+        }),
+        18000
+      );
+
+      const parsed = JSON.parse((response.text || '{}').trim());
+      if (!parsed.posterHeadline || !parsed.instagramCaption || !parsed.designSpec) {
+        throw new Error('Incomplete AI promo');
+      }
+      if (Array.isArray(parsed.hashtags)) {
+        parsed.hashtags = parsed.hashtags.map((h: string) =>
+          String(h).trim().startsWith('#') ? String(h).trim() : `#${String(h).trim()}`
+        );
+      }
+
+      const validLayouts = ['editorial', 'arch', 'ticket', 'zine', 'minimal', 'neon'];
+      const fallbackSpec = buildFallbackPromo(body).designSpec!;
+      const hexRe = /^#[0-9a-fA-F]{6}$/;
+      const rawSvg = typeof parsed.designSpec.motifSvg === 'string' ? parsed.designSpec.motifSvg.trim() : '';
+      const safeSvg =
+        rawSvg.startsWith('<svg') &&
+        rawSvg.endsWith('</svg>') &&
+        !/<script|on\w+\s*=|<foreignObject|javascript:|<iframe/i.test(rawSvg)
+          ? rawSvg
+          : fallbackSpec.motifSvg;
+
+      parsed.designSpec = {
+        layoutStyle: validLayouts.includes(parsed.designSpec.layoutStyle)
+          ? parsed.designSpec.layoutStyle
+          : fallbackSpec.layoutStyle,
+        bgStart: hexRe.test(parsed.designSpec.bgStart) ? parsed.designSpec.bgStart : fallbackSpec.bgStart,
+        bgEnd: hexRe.test(parsed.designSpec.bgEnd) ? parsed.designSpec.bgEnd : fallbackSpec.bgEnd,
+        cardBg: hexRe.test(parsed.designSpec.cardBg) ? parsed.designSpec.cardBg : fallbackSpec.cardBg,
+        textPrimary: hexRe.test(parsed.designSpec.textPrimary)
+          ? parsed.designSpec.textPrimary
+          : fallbackSpec.textPrimary,
+        textSecondary: hexRe.test(parsed.designSpec.textSecondary)
+          ? parsed.designSpec.textSecondary
+          : fallbackSpec.textSecondary,
+        accent: hexRe.test(parsed.designSpec.accent) ? parsed.designSpec.accent : fallbackSpec.accent,
+        titleFont: parsed.designSpec.titleFont === 'Pretendard' ? 'Pretendard' : 'ChusaSarang',
+        motifSvg: safeSvg,
+        moodTag: String(parsed.designSpec.moodTag || fallbackSpec.moodTag).slice(0, 28),
+      };
+
+      return res.json({ source: 'gemini', ...parsed });
+    } catch (error) {
+      console.warn('Gemini promo fallback triggered:', error instanceof Error ? error.message : error);
+      return res.json(buildFallbackPromo(body));
     }
   });
 
