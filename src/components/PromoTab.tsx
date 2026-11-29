@@ -12,6 +12,7 @@ import {
   ChevronUp,
 } from 'lucide-react';
 import { buildFallbackPromo } from '../lib/aiFallback';
+import { drawAiPoster } from '../lib/promoAiPoster';
 import { PromoKit, VacantSpace } from '../types/space';
 
 interface PromoTabProps {
@@ -68,6 +69,15 @@ function wrapCanvasText(
   return lines;
 }
 
+function loadImageFromSrc(src: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => resolve(img);
+    img.onerror = () => reject(new Error('image load failed'));
+    img.src = src;
+  });
+}
+
 async function loadSvgImage(svgMarkup: string): Promise<HTMLImageElement | null> {
   return new Promise((resolve) => {
     try {
@@ -120,6 +130,47 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
 
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
+  // AI 배경 이미지: 글 내용(/api/promo)과 따로 받아서, 준비되면 포스터 배경으로 얹는다.
+  const [bgImage, setBgImage] = useState<HTMLImageElement | null>(null);
+  const [bgState, setBgState] = useState<'idle' | 'loading' | 'ready' | 'failed'>('idle');
+  const [useAiBg, setUseAiBg] = useState(true);
+  const bgRequestId = useRef(0);
+
+  const requestBackground = async (kit: PromoKit, customText: string) => {
+    const id = ++bgRequestId.current;
+    setBgState('loading');
+    setBgImage(null);
+    try {
+      const res = await fetch('/api/promo-image', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          ratio,
+          moodTag: kit.designSpec?.moodTag,
+          customPrompt: customText,
+          headline: kit.posterHeadline,
+          layoutStyle: kit.designSpec?.layoutStyle,
+          palette: {
+            bgStart: kit.designSpec?.bgStart,
+            bgEnd: kit.designSpec?.bgEnd,
+            accent: kit.designSpec?.accent,
+          },
+          district: selectedSpace?.district,
+        }),
+      });
+      const contentType = res.headers.get('content-type') || '';
+      if (!res.ok || !contentType.includes('application/json')) throw new Error('image api unavailable');
+      const data = (await res.json()) as { mimeType?: string; data?: string };
+      if (!data.data) throw new Error('empty image');
+      const img = await loadImageFromSrc(`data:${data.mimeType || 'image/png'};base64,${data.data}`);
+      if (id !== bgRequestId.current) return;
+      setBgImage(img);
+      setBgState('ready');
+    } catch {
+      if (id === bgRequestId.current) setBgState('failed');
+    }
+  };
+
   useEffect(() => {
     if (preselectedSpace) {
       setSelectedSpaceId(preselectedSpace.id);
@@ -170,6 +221,21 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
       ).slice(0, 42);
       const shortAddress = (selectedSpace?.address || '강원특별자치도 춘천시 명동길').slice(0, 36);
       const shortPeriod = period.slice(0, 36);
+
+      if (useAiBg && bgImage) {
+        drawAiPoster({
+          ctx,
+          width,
+          height,
+          image: bgImage,
+          spec,
+          promo,
+          address: shortAddress,
+          period: shortPeriod,
+          detailText,
+        });
+        return;
+      }
 
       if (style === 'ticket') {
         // 1. Concert / Event Ticket Stub with semicircle notches, stub strip, barcode, and perforated seam
@@ -624,7 +690,7 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
     return () => {
       cancelled = true;
     };
-  }, [promo, period, ratio, selectedSpace, outputTab, customPrompt]);
+  }, [promo, period, ratio, selectedSpace, outputTab, customPrompt, bgImage, useAiBg]);
 
   const handleGenerate = async (e: FormEvent) => {
     e.preventDefault();
@@ -649,16 +715,18 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
         body: JSON.stringify(payload),
       });
       const contentType = res.headers.get('content-type') || '';
+      let kit: PromoKit | null = null;
       if (res.ok && contentType.includes('application/json')) {
         const data = (await res.json()) as PromoKit;
-        if (data?.posterHeadline && data?.instagramCaption) {
-          setPromo(data);
-          return;
-        }
+        if (data?.posterHeadline && data?.instagramCaption) kit = data;
       }
-      setPromo(buildFallbackPromo(payload));
+      const next = kit ?? buildFallbackPromo(payload);
+      setPromo(next);
+      void requestBackground(next, effectivePrompt);
     } catch {
-      setPromo(buildFallbackPromo(payload));
+      const next = buildFallbackPromo(payload);
+      setPromo(next);
+      void requestBackground(next, effectivePrompt);
     } finally {
       setIsLoading(false);
     }
@@ -885,9 +953,48 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
               </div>
             </div>
 
-            <div className="rounded-[14px] overflow-hidden border border-[#2A3B55] bg-[#070F1B]">
+            <div className="rounded-[14px] overflow-hidden border border-[#2A3B55] bg-[#070F1B] relative">
               <canvas ref={canvasRef} className="w-full h-auto block" />
+              {bgState === 'loading' && (
+                <div className="absolute left-3 top-3 flex items-center gap-1.5 rounded-full bg-[#0B1626]/85 border border-[#2A3B55] px-2.5 py-1 text-[11px] font-semibold text-[#FFE29A]">
+                  <Loader2 className="w-3 h-3 animate-spin" />
+                  <span>AI 배경 그리는 중…</span>
+                </div>
+              )}
             </div>
+
+            {bgState !== 'idle' && (
+              <div className="flex items-center justify-between gap-2 rounded-[12px] bg-[#1B2F4A] border border-[#2A3B55] px-3 py-2">
+                <p className="text-[11.5px] text-[#AAB4C3] leading-snug min-w-0">
+                  {bgState === 'loading' && '배경 그림을 만드는 동안 임시 시안을 보여 드려요. 최대 30초 걸려요.'}
+                  {bgState === 'ready' && (useAiBg ? 'AI가 그린 배경 위에 글자를 얹었어요.' : '기본 시안을 보고 있어요.')}
+                  {bgState === 'failed' && 'AI 배경을 만들지 못해 기본 시안을 보여 드려요.'}
+                </p>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {bgState === 'ready' && (
+                    <button
+                      type="button"
+                      onClick={() => setUseAiBg((v) => !v)}
+                      className="h-8 px-2.5 rounded-[8px] text-[11px] font-semibold bg-[#13233A] border border-[#2A3B55] text-[#F2F4F6] hover:border-[#4C9BFF]"
+                    >
+                      {useAiBg ? '기본 시안 보기' : 'AI 배경 보기'}
+                    </button>
+                  )}
+                  {bgState !== 'loading' && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUseAiBg(true);
+                        void requestBackground(promo, customPrompt.trim() || STYLE_STARTERS[0].prompt);
+                      }}
+                      className="h-8 px-2.5 rounded-[8px] text-[11px] font-semibold bg-[#13233A] border border-[#FFC94A]/50 text-[#FFE29A] hover:border-[#FFC94A]"
+                    >
+                      {bgState === 'failed' ? '다시 시도' : '배경 다시 만들기'}
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
 
             <button
               type="button"
