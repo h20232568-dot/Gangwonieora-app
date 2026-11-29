@@ -14,6 +14,7 @@ import {
   ProposalRequestBody,
   TrendRequestBody,
 } from './src/lib/aiFallback';
+import { generatePromoBackground, PromoImageRequestBody } from './src/lib/promoImage';
 
 dotenv.config();
 
@@ -610,6 +611,20 @@ async function startServer() {
     } catch (error) {
       console.warn('Gemini promo fallback triggered:', error instanceof Error ? error.message : error);
       return res.json(buildFallbackPromo(body));
+    }
+  });
+
+  app.post('/api/promo-image', async (req, res) => {
+    const ai = getGeminiClient();
+    if (!ai) {
+      return res.status(503).json({ error: 'image_unavailable', reason: 'no_api_key' });
+    }
+    try {
+      const image = await generatePromoBackground(ai, (req.body || {}) as PromoImageRequestBody);
+      return res.json({ source: 'gemini-image', ...image });
+    } catch (error) {
+      console.error('promo-image failed:', error instanceof Error ? error.message : error);
+      return res.status(502).json({ error: 'image_failed' });
     }
   });
 
