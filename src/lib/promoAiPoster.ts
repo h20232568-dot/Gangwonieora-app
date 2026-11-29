@@ -1,7 +1,7 @@
 import { PromoDesignSpec, PromoKit } from '../types/space';
 
 /**
- * AI 배경 이미지 위에 글자를 얹는 포스터 레이아웃 ('image' 레이아웃).
+ * 배경 그림(만든 배경·사진) 위에 글자를 얹는 포스터 레이아웃.
  * 기존 6가지 레이아웃은 단색/그라디언트 배경을 전제로 해서, 배경 사진 위에서는 글자가 안 보인다.
  * 그래서 어두운 스크림(어둡게 덮는 막)과 유리 패널을 써서 어떤 배경이 와도 글자가 읽히게 한다.
  * 글자·로고는 항상 여기서 그린다 (AI 이미지에는 글자를 넣지 않는다).
@@ -11,7 +11,11 @@ export interface AiPosterInput {
   ctx: CanvasRenderingContext2D;
   width: number;
   height: number;
-  image: HTMLImageElement;
+  image: CanvasImageSource;
+  imageWidth: number;
+  imageHeight: number;
+  /** 어둡게 덮는 정도 (1 = 사진용, 만든 배경은 더 약하게) */
+  scrimStrength?: number;
   spec: PromoDesignSpec;
   promo: PromoKit;
   address: string;
@@ -77,15 +81,15 @@ function wrap(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, max
   return lines;
 }
 
-function drawCover(ctx: CanvasRenderingContext2D, img: HTMLImageElement, width: number, height: number) {
-  const scale = Math.max(width / img.naturalWidth, height / img.naturalHeight);
-  const w = img.naturalWidth * scale;
-  const h = img.naturalHeight * scale;
+function drawCover(ctx: CanvasRenderingContext2D, img: CanvasImageSource, iw: number, ih: number, width: number, height: number) {
+  const scale = Math.max(width / iw, height / ih);
+  const w = iw * scale;
+  const h = ih * scale;
   // 피사체가 아래쪽에 있도록 요청하므로, 잘라낼 때는 위쪽을 더 많이 자른다.
   ctx.drawImage(img, (width - w) / 2, (height - h) * 0.62, w, h);
 }
 
-export function drawAiPoster({ ctx, width, height, image, spec, promo, address, period, detailText }: AiPosterInput) {
+export function drawAiPoster({ ctx, width, height, image, imageWidth, imageHeight, scrimStrength = 1, spec, promo, address, period, detailText }: AiPosterInput) {
   const poster = height > width;
   const margin = 76;
   const bodyFont = '"Pretendard Variable", Pretendard, sans-serif';
@@ -98,15 +102,16 @@ export function drawAiPoster({ ctx, width, height, image, spec, promo, address, 
   // 1) 배경 이미지
   ctx.fillStyle = `rgb(${NIGHT})`;
   ctx.fillRect(0, 0, width, height);
-  drawCover(ctx, image, width, height);
+  drawCover(ctx, image, imageWidth, imageHeight, width, height);
 
   // 2) 스크림: 위(제목)와 아래(정보 패널)를 어둡게, 가운데는 그림이 보이게
   const scrim = ctx.createLinearGradient(0, 0, 0, height);
-  scrim.addColorStop(0, `rgba(${NIGHT},0.82)`);
-  scrim.addColorStop(0.32, `rgba(${NIGHT},0.42)`);
-  scrim.addColorStop(0.58, `rgba(${NIGHT},0.12)`);
-  scrim.addColorStop(0.78, `rgba(${NIGHT},0.62)`);
-  scrim.addColorStop(1, `rgba(${NIGHT},0.94)`);
+  const k = scrimStrength;
+  scrim.addColorStop(0, `rgba(${NIGHT},${0.82 * k})`);
+  scrim.addColorStop(0.32, `rgba(${NIGHT},${0.42 * k})`);
+  scrim.addColorStop(0.58, `rgba(${NIGHT},${0.12 * k})`);
+  scrim.addColorStop(0.78, `rgba(${NIGHT},${0.62 * k})`);
+  scrim.addColorStop(1, `rgba(${NIGHT},${0.94 * k})`);
   ctx.fillStyle = scrim;
   ctx.fillRect(0, 0, width, height);
   const side = ctx.createLinearGradient(0, 0, width, 0);
@@ -160,10 +165,13 @@ export function drawAiPoster({ ctx, width, height, image, spec, promo, address, 
   y += 56;
   ctx.fillStyle = INK_SOFT;
   ctx.font = `500 ${poster ? 34 : 30}px ${bodyFont}`;
+  ctx.shadowColor = 'rgba(0,0,0,0.7)';
+  ctx.shadowBlur = 14;
   for (const line of wrap(ctx, promo.posterSubheadline, width - margin * 2 - 80, 2)) {
     ctx.fillText(line, margin, y);
     y += poster ? 46 : 42;
   }
+  ctx.shadowBlur = 0;
 
   // 6) 하단 정보 패널(유리 느낌) + 푸터
   const footerBase = height - 58;
