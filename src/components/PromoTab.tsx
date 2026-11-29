@@ -925,10 +925,14 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <p className="text-[11px] text-[#7CC4FF] font-semibold truncate">
-                  {promo.designSpec?.moodTag || 'AI 맞춤 아트 디렉션'} ·{' '}
-                  <span className="text-[#AAB4C3]">
-                    {promo.source === 'gemini' ? 'Gemini AI 맞춤 생성' : `오프라인 기본 시안${promo.fallbackReason ? ` (사유: ${promo.fallbackReason})` : ''}`}
-                  </span>
+                  {promo.designSpec?.moodTag || 'AI 맞춤 아트 디렉션'}
+                </p>
+                <p className="text-[11px] font-semibold mt-0.5">
+                  {promo.source === 'gemini' ? (
+                    <span className="text-[#3DD68C]">Gemini AI 맞춤 생성</span>
+                  ) : (
+                    <span className="text-[#FFC94A]">오프라인 기본 시안</span>
+                  )}
                 </p>
               </div>
               <div className="flex items-center gap-1 bg-[#1B2F4A] p-0.5 rounded-[10px] border border-[#2A3B55] shrink-0">
@@ -953,6 +957,12 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
               </div>
             </div>
 
+            {promo.source !== 'gemini' && (
+              <p className="text-[12px] leading-relaxed text-[#FFE29A] bg-[#3A2911] border border-[#FFC94A]/30 rounded-[12px] px-3 py-2">
+                AI가 만든 결과가 아니라 기본 시안이에요.
+                {promo.fallbackReason ? ` 사유: ${promo.fallbackReason}.` : ''} 잠시 뒤 다시 만들면 AI 결과가 나올 수 있어요.
+              </p>
+            )}
             <div className="rounded-[14px] overflow-hidden border border-[#2A3B55] bg-[#070F1B] relative">
               <canvas ref={canvasRef} className="w-full h-auto block" />
               {bgState === 'loading' && (
