@@ -151,18 +151,37 @@ export async function signOutUser(): Promise<void> {
   await signOut(auth);
 }
 
-export async function ensureUserProfile(user: User): Promise<void> {
+// 로그인 직후 onAuthStateChanged와 signInWithGoogle이 거의 동시에 이 함수를 부른다.
+// 둘 다 '문서 없음'으로 보고 각자 create하면, 늦은 쪽은 이미 생긴 문서에 대한 update로 취급돼
+// (createdAt이 바뀌므로) 보안 규칙에 막힌다. 그래서 같은 사용자의 호출은 하나로 합친다.
+const profileInFlight = new Map<string, Promise<void>>();
+
+export function ensureUserProfile(user: User): Promise<void> {
+  const running = profileInFlight.get(user.uid);
+  if (running) return running;
+  const job = writeUserProfile(user).finally(() => profileInFlight.delete(user.uid));
+  profileInFlight.set(user.uid, job);
+  return job;
+}
+
+async function writeUserProfile(user: User): Promise<void> {
   const userRef = doc(db, 'users', user.uid);
   const displayName = (user.displayName || '강원이어라 사용자').slice(0, 80);
   try {
     const snap = await getDoc(userRef);
     if (!snap.exists()) {
-      await setDoc(userRef, {
-        uid: user.uid,
-        displayName,
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      });
+      try {
+        await setDoc(userRef, {
+          uid: user.uid,
+          displayName,
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+        });
+      } catch (createError) {
+        // 다른 탭·기기에서 먼저 만든 경우: 문서가 이미 있으면 정상으로 본다.
+        const again = await getDoc(userRef).catch(() => null);
+        if (!again?.exists()) throw createError;
+      }
     } else {
       await updateDoc(userRef, {
         displayName,
