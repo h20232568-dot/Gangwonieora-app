@@ -177,6 +177,7 @@ export interface PromoDesignSpec {
 
 export interface PromoKit {
   source: 'gemini' | 'simulation';
+  fallbackReason?: string;
   posterHeadline: string;
   posterSubheadline: string;
   posterTagline: string;

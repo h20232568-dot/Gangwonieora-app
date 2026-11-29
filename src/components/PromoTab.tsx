@@ -927,7 +927,7 @@ export function PromoTab({ spaces, preselectedSpace }: PromoTabProps) {
                 <p className="text-[11px] text-[#7CC4FF] font-semibold truncate">
                   {promo.designSpec?.moodTag || 'AI 맞춤 아트 디렉션'} ·{' '}
                   <span className="text-[#AAB4C3]">
-                    {promo.source === 'gemini' ? 'Gemini AI 맞춤 생성' : '오프라인 기본 시안'}
+                    {promo.source === 'gemini' ? 'Gemini AI 맞춤 생성' : `오프라인 기본 시안${promo.fallbackReason ? ` (사유: ${promo.fallbackReason})` : ''}`}
                   </span>
                 </p>
               </div>
