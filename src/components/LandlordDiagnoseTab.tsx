@@ -14,6 +14,8 @@ import {
 } from 'lucide-react';
 import { SAMPLE_UPLOAD_IMAGES, getNaverMapSearchUrl } from '../data/spaces';
 import { buildFallbackDiagnosis } from '../lib/aiFallback';
+import { AiState, requestAi } from '../lib/aiClient';
+import { AiAssistBar } from './AiAssistBar';
 import { geocodeGangwonAddress } from '../lib/geocode';
 import { registerSpaceInDb, saveDiagnosisInDb } from '../lib/firebase';
 import { DiagnosisReport, SpaceImageKey, VacantSpace } from '../types/space';
@@ -102,47 +104,29 @@ export function LandlordDiagnoseTab({
     reader.readAsDataURL(file);
   };
 
+  const buildPayload = () => ({
+    location,
+    floor,
+    pyeong: Number(pyeong) || 25,
+    features,
+    hasPhoto: Boolean(previewPhoto),
+  });
+
+  // 진단하기: 무료 규칙 엔진으로 바로 리포트를 만든다 (AI를 부르지 않는다).
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
     setRegisteredSpace(null);
     setSavedDiagnosisToast(false);
     setErrorMessage(null);
+    setAiState({ status: 'idle' });
 
     setTimeout(() => {
       reportAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 80);
 
-    const payload = {
-      location,
-      floor,
-      pyeong: Number(pyeong) || 25,
-      features,
-      hasPhoto: Boolean(previewPhoto),
-    };
-
     try {
-      let data: DiagnosisReport;
-      try {
-        const response = await fetch('/api/diagnose', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
-        });
-        const contentType = response.headers.get('content-type') || '';
-        if (response.ok && contentType.includes('application/json')) {
-          const json = (await response.json()) as DiagnosisReport;
-          data =
-            json?.summaryTitle && json?.pricingSimulation
-              ? json
-              : buildFallbackDiagnosis(payload);
-        } else {
-          data = buildFallbackDiagnosis(payload);
-        }
-      } catch {
-        data = buildFallbackDiagnosis(payload);
-      }
-
+      const data = buildFallbackDiagnosis(buildPayload());
       setReport(data);
 
       if (user) {
@@ -160,6 +144,27 @@ export function LandlordDiagnoseTab({
     } finally {
       setIsLoading(false);
     }
+  };
+
+  // AI로 다듬기: 버튼을 눌렀을 때만 한 번 호출하고, Gemini 결과일 때만 리포트를 바꾼다.
+  // 바뀐 리포트는 '지도에 등록'할 때 저장된다.
+  const [aiState, setAiState] = useState<AiState>({ status: 'idle' });
+  const [aiCooldown, setAiCooldown] = useState(false);
+  const runAiDiagnosis = async () => {
+    if (aiState.status === 'loading' || aiCooldown) return;
+    setAiState({ status: 'loading' });
+    const result = await requestAi<DiagnosisReport>('/api/diagnose', buildPayload(), (d) =>
+      Boolean(d?.summaryTitle && d?.pricingSimulation)
+    );
+    if (result.ok) {
+      setReport(result.data);
+      setSavedDiagnosisToast(false);
+      setAiState({ status: 'ok' });
+    } else {
+      setAiState({ status: 'failed', reason: result.reason, kind: result.kind });
+    }
+    setAiCooldown(true);
+    window.setTimeout(() => setAiCooldown(false), 4000);
   };
 
   const handleRegisterToLiveMap = async () => {
@@ -472,6 +477,15 @@ export function LandlordDiagnoseTab({
               {report.summaryTitle}
             </h3>
           </div>
+
+          <AiAssistBar
+            label="AI로 다듬기"
+            description={report.source === 'gemini' ? 'AI가 다듬은 리포트예요.' : '무료 기본 엔진이 만든 리포트예요. AI로 더 자세히 다듬어 볼 수 있어요.'}
+            state={aiState}
+            cooldown={aiCooldown}
+            onRun={() => void runAiDiagnosis()}
+            successText="AI가 다듬은 리포트로 바꿨어요. 지도에 등록하면 이 내용으로 저장돼요."
+          />
 
           {/* 1. 주변 상권 분석 */}
           <div className="bg-[#13233A] border border-[#2A3B55] rounded-[20px] p-5 space-y-3 shadow-card-dark">

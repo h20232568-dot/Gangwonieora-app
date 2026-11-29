@@ -14,6 +14,8 @@ import {
 } from 'lucide-react';
 import { getNaverMapSearchUrl } from '../data/spaces';
 import { buildFallbackProposal } from '../lib/aiFallback';
+import { AiState, requestAi } from '../lib/aiClient';
+import { AiAssistBar } from './AiAssistBar';
 import { submitProposalInDb } from '../lib/firebase';
 import { ProposalDocument, VacantSpace } from '../types/space';
 
@@ -155,40 +157,41 @@ export function YouthProposalTab({
       resultAnchorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }, 80);
 
-    const payload = {
-      spaceName: selectedSpace.name,
-      spaceAddress: selectedSpace.address,
-      spaceFloor: selectedSpace.floor,
-      spacePyeong: selectedSpace.pyeong,
-      spaceDailyPrice: selectedSpace.dailyPrice,
-      period,
-      budget,
-      intent: getEffectiveIntent(),
-      applicantName,
-    };
+    // 제안서 쓰기: 무료 규칙 엔진으로 바로 만든다 (AI를 부르지 않는다).
+    setAiState({ status: 'idle' });
+    setProposal(buildFallbackProposal(buildPayload()));
+    setIsLoading(false);
+  };
 
-    try {
-      const response = await fetch('/api/proposal', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      const contentType = response.headers.get('content-type') || '';
-      if (!response.ok || !contentType.includes('application/json')) {
-        setProposal(buildFallbackProposal(payload));
-        return;
-      }
-      const data: ProposalDocument = await response.json();
-      if (!data?.documentTitle || !data?.sections?.overviewAndPurpose) {
-        setProposal(buildFallbackProposal(payload));
-        return;
-      }
-      setProposal(data);
-    } catch {
-      setProposal(buildFallbackProposal(payload));
-    } finally {
-      setIsLoading(false);
+  const buildPayload = () => ({
+    spaceName: selectedSpace?.name,
+    spaceAddress: selectedSpace?.address,
+    spaceFloor: selectedSpace?.floor,
+    spacePyeong: selectedSpace?.pyeong,
+    spaceDailyPrice: selectedSpace?.dailyPrice,
+    period,
+    budget,
+    intent: getEffectiveIntent(),
+    applicantName,
+  });
+
+  // AI로 다듬기: 버튼을 눌렀을 때만 한 번 호출하고, Gemini 결과일 때만 제안서를 바꾼다.
+  const [aiState, setAiState] = useState<AiState>({ status: 'idle' });
+  const [aiCooldown, setAiCooldown] = useState(false);
+  const runAiProposal = async () => {
+    if (!selectedSpace || aiState.status === 'loading' || aiCooldown) return;
+    setAiState({ status: 'loading' });
+    const result = await requestAi<ProposalDocument>('/api/proposal', buildPayload(), (d) =>
+      Boolean(d?.documentTitle && d?.sections?.overviewAndPurpose)
+    );
+    if (result.ok) {
+      setProposal(result.data);
+      setAiState({ status: 'ok' });
+    } else {
+      setAiState({ status: 'failed', reason: result.reason, kind: result.kind });
     }
+    setAiCooldown(true);
+    window.setTimeout(() => setAiCooldown(false), 4000);
   };
 
   const handleSendToLandlordDb = async () => {
@@ -411,6 +414,18 @@ export function YouthProposalTab({
           </div>
         )}
 
+        {proposal && !isLoading && (
+          <div className="mb-3">
+            <AiAssistBar
+              label="AI로 다듬기"
+              description={proposal.source === 'gemini' ? 'AI가 다듬은 제안서예요.' : '기본 양식으로 만든 제안서예요. AI로 문장을 다듬어 볼 수 있어요.'}
+              state={aiState}
+              cooldown={aiCooldown}
+              onRun={() => void runAiProposal()}
+              successText="AI가 다듬은 제안서로 바꿨어요."
+            />
+          </div>
+        )}
         {proposal && !isLoading && (
           <div className="bg-[#13233A] border border-[#2A3B55] rounded-[20px] overflow-hidden mb-6 shadow-card-dark">
             <div className="p-5 bg-[#1B2F4A] border-b border-[#2A3B55]">
