@@ -1,5 +1,6 @@
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { buildFallbackPromo, buildThemeDesignSpec, PromoRequestBody } from '../src/lib/aiFallback.js';
+import { withRetry } from '../src/lib/retry.js';
 
 interface VercelRequest {
   method?: string;
@@ -20,6 +21,13 @@ function classifyFailure(message: string): string {
   if (m.includes('404') || m.includes('not found') || m.includes('model')) return '모델 오류';
   if (m.includes('json') || m.includes('incomplete')) return '응답 형식 오류';
   return '알 수 없는 오류';
+}
+
+// 한도·일시 오류·네트워크 오류만 다시 시도한다 (시간 초과, 키·권한·모델·형식 오류는 다시 해도 같다)
+function isRetryable(error: unknown): boolean {
+  const m = (error instanceof Error ? error.message : String(error)).toLowerCase();
+  if (m.includes('timed out')) return false;
+  return /429|quota|rate|resource_exhausted|500|502|503|504|unavailable|overloaded|fetch failed|econn|network|socket/.test(m);
 }
 
 async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
@@ -87,15 +95,17 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
 3. layoutStyle은 반드시 'editorial' | 'arch' | 'ticket' | 'zine' | 'minimal' | 'neon' 중 주제에 가장 어울리는 1개를 선택하세요. (공연·페스티벌·밴드·마켓은 'ticket' 또는 'neon', 전시는 'arch' 또는 'minimal', 힙한 스트릿 팝업은 'zine', 매거진형은 'editorial')
 4. bgStart, bgEnd, cardBg, textPrimary, textSecondary, accent는 모두 #RRGGBB 6자리 헥스 코드로 작성하고 textPrimary와 bgStart/bgEnd 대비는 4.5:1 이상 선명해야 합니다.
 5. titleFont는 전통·감성·어쿠스틱 서체면 'ChusaSarang', 모던·락·팝·아이돌·스트릿 느낌이면 'Pretendard'를 선택하세요.
-6. motifSvg는 viewBox="0 0 240 240" 규격의 선명한 벡터 SVG(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">...</svg>)로 요청된 핵심 오브젝트(예: 기타·마이크·음파, 딸기 케이크, 도자기 화병, LP판·턴테이블 등)를 6~12개의 path/circle/rect/line 요소로 세련되게 그려 주세요. script나 외부 링크는 절대 넣지 마세요.
-7. detailLine은 포스터에 들어가는 1줄 핵심 프로그램·라인업·안내 문구(예: "LINE-UP: 밤하늘밴드 · 청춘어쿠스틱 · 호수트리오")로 34자 이내로 작성하세요.`;
+6. motifSvg는 viewBox="0 0 240 240" 규격의 선명한 벡터 SVG(<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240">...</svg>)로 요청된 핵심 오브젝트(예: 기타·마이크·음파, 딸기 케이크, 도자기 화병, LP판·턴테이블 등)를 4~8개의 path/circle/rect/line 요소로 세련되게 그려 주세요. script나 외부 링크는 절대 넣지 마세요.
+7. detailLine은 포스터에 들어가는 1줄 핵심 프로그램·라인업·안내 문구(예: "LINE-UP: 밤하늘밴드 · 청춘어쿠스틱 · 호수트리오")로 34자 이내로 작성하세요.
+8. 응답 시간을 줄이기 위해 instagramCaption은 6줄 이내, localCommunityPost는 4줄 이내로 간결하게 작성하세요.`;
 
-    const response = await withTimeout(
+    const response = await withRetry(
+      (timeoutMs) => withTimeout(
       ai.models.generateContent({
         model: 'gemini-4-hydrogen',
         contents: prompt,
         config: {
-          thinkingConfig: { thinkingLevel: ThinkingLevel.LOW },
+          thinkingConfig: { thinkingLevel: ThinkingLevel.MINIMAL },
           systemInstruction:
             '지정된 JSON 스키마를 준수하고 사용자 요청의 주제·감성·색감에 맞춰 매번 완전히 다른 행사명, 컬러 팔레트, layoutStyle, SVG 일러스트, 톤앤매너로 응답하세요. 절대 사용자의 "~해줘" 명령 문구를 그대로 출력하지 말고 실제 브랜드 포스터 문구로 재창작하세요. posterHeadline은 18자 이내, posterSubheadline은 26자 이내로 간결하게 작성하세요.',
           responseMimeType: 'application/json',
@@ -156,7 +166,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
           },
         },
       }),
-      22000
+      timeoutMs
+      ),
+      { deadlineMs: 27000, firstAttemptMs: 24000, backoffMs: 1500, minRetryBudgetMs: 10000, isRetryable }
     );
 
     const parsed = JSON.parse((response.text || '{}').trim());
