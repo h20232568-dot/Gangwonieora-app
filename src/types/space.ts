@@ -72,6 +72,8 @@ export interface ProposalRecord {
 
 export interface DiagnosisReport {
   source: 'gemini' | 'simulation';
+  fallbackReason?: string;
+  fallbackKind?: string;
   summaryTitle: string;
   districtInsight: {
     headline: string;
@@ -103,6 +105,8 @@ export interface DiagnosisReport {
 
 export interface ProposalDocument {
   source: 'gemini' | 'simulation';
+  fallbackReason?: string;
+  fallbackKind?: string;
   documentTitle: string;
   recipient: string;
   sender: string;
@@ -137,6 +141,8 @@ export interface ProposalDocument {
 
 export interface TrendRecommendation {
   source: 'gemini' | 'simulation';
+  fallbackReason?: string;
+  fallbackKind?: string;
   trendScore: number;
   statusLabel: string;
   isRising: boolean;

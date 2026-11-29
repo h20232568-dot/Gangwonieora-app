@@ -1,13 +1,13 @@
-import { useEffect, useMemo, useState, FormEvent } from 'react';
+import { useMemo, useState, FormEvent } from 'react';
+import { AiAssistBar } from './AiAssistBar';
+import { AiState, requestAi } from '../lib/aiClient';
 import {
   TrendingUp,
-  Sparkles,
   Copy,
   Check,
   MapPin,
   ArrowUpRight,
   Search,
-  Loader2,
   MessageSquareText,
   Building2,
 } from 'lucide-react';
@@ -42,7 +42,6 @@ export function TrendTab({
   const [district, setDistrict] = useState<DistrictFilter>('all');
   const [purpose, setPurpose] = useState<string>('생일카페');
   const [keyword, setKeyword] = useState<string>('');
-  const [isLoading, setIsLoading] = useState<boolean>(false);
   const [copiedTags, setCopiedTags] = useState<boolean>(false);
 
   const [trend, setTrend] = useState<TrendRecommendation>(() =>
@@ -51,48 +50,47 @@ export function TrendTab({
 
   const isOwner = userRole === 'owner';
 
-  const fetchTrend = async (nextDistrict: DistrictFilter, nextPurpose: string, nextKeyword: string) => {
-    setIsLoading(true);
-    const payload = { district: nextDistrict, purpose: nextPurpose, keyword: nextKeyword };
-    try {
-      const res = await fetch('/api/trends', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      const contentType = res.headers.get('content-type') || '';
-      if (res.ok && contentType.includes('application/json')) {
-        const data = (await res.json()) as TrendRecommendation;
-        if (data?.headline && data?.dataBreakdown?.length) {
-          setTrend(data);
-          return;
-        }
-      }
-      setTrend(buildFallbackTrend(payload));
-    } catch {
-      setTrend(buildFallbackTrend(payload));
-    } finally {
-      setIsLoading(false);
-    }
+  // 기본 결과는 무료 규칙 엔진으로 바로 만든다 (탭을 열거나 필터를 바꿔도 AI를 부르지 않는다).
+  const [aiState, setAiState] = useState<AiState>({ status: 'idle' });
+  const [aiCooldown, setAiCooldown] = useState(false);
+
+  const showLocal = (nextDistrict: DistrictFilter, nextPurpose: string, nextKeyword: string) => {
+    setTrend(buildFallbackTrend({ district: nextDistrict, purpose: nextPurpose, keyword: nextKeyword }));
+    setAiState({ status: 'idle' });
   };
 
-  useEffect(() => {
-    fetchTrend('all', '생일카페', '');
-  }, []);
+  // AI로 분석: 버튼을 눌렀을 때만 한 번 호출하고, Gemini 결과일 때만 바꾼다.
+  const runAiTrend = async () => {
+    if (aiState.status === 'loading' || aiCooldown) return;
+    setAiState({ status: 'loading' });
+    const result = await requestAi<TrendRecommendation>(
+      '/api/trends',
+      { district, purpose, keyword },
+      (d) => Boolean(d?.headline && d?.dataBreakdown?.length)
+    );
+    if (result.ok) {
+      setTrend(result.data);
+      setAiState({ status: 'ok' });
+    } else {
+      setAiState({ status: 'failed', reason: result.reason, kind: result.kind });
+    }
+    setAiCooldown(true);
+    window.setTimeout(() => setAiCooldown(false), 4000);
+  };
 
   const handleSearch = (e: FormEvent) => {
     e.preventDefault();
-    fetchTrend(district, purpose, keyword);
+    showLocal(district, purpose, keyword);
   };
 
   const handleDistrictChange = (next: DistrictFilter) => {
     setDistrict(next);
-    fetchTrend(next, purpose, keyword);
+    showLocal(next, purpose, keyword);
   };
 
   const handlePurposeChange = (next: string) => {
     setPurpose(next);
-    fetchTrend(district, next, keyword);
+    showLocal(district, next, keyword);
   };
 
   const matchingSpaces = useMemo(() => {
@@ -213,13 +211,20 @@ export function TrendTab({
           </div>
           <button
             type="submit"
-            disabled={isLoading}
-            className="h-10 px-4 rounded-[12px] bg-[#2A73E0] hover:bg-[#2362C2] disabled:opacity-60 text-white text-[13px] font-semibold inline-flex items-center gap-1.5 shrink-0"
+            className="h-10 px-4 rounded-[12px] bg-[#2A73E0] hover:bg-[#2362C2] text-white text-[13px] font-semibold inline-flex items-center gap-1.5 shrink-0"
           >
-            {isLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-3.5 h-3.5" />}
-            <span>분석</span>
+            <Search className="w-3.5 h-3.5" />
+            <span>보기</span>
           </button>
         </form>
+        <AiAssistBar
+          label="AI로 분석"
+          description="지금 보이는 결과는 무료 기본 엔진이 만든 거예요. 조건에 맞춰 AI 분석을 받아 볼 수 있어요."
+          state={aiState}
+          cooldown={aiCooldown}
+          onRun={() => void runAiTrend()}
+          successText="AI 분석 결과로 바꿨어요."
+        />
       </header>
 
       {/* Trend Score & Key Metrics Card (Clean hairline dividers, no nested card borders) */}

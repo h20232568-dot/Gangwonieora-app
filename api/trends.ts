@@ -1,5 +1,6 @@
 import { GoogleGenAI, ThinkingLevel, Type } from '@google/genai';
 import { buildFallbackTrend, TrendRequestBody } from '../src/lib/aiFallback.js';
+import { classifyGeminiError } from '../src/lib/geminiError.js';
 
 interface VercelRequest {
   method?: string;
@@ -31,7 +32,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const apiKey = process.env.GEMINI_API_KEY;
 
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY' || apiKey.trim() === '') {
-    return res.status(200).json(buildFallbackTrend(body));
+    return res.status(200).json({ ...buildFallbackTrend(body), fallbackReason: 'API 키 없음', fallbackKind: 'no-key' });
   }
 
   try {
@@ -130,7 +131,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     }
 
     return res.status(200).json({ source: 'gemini', ...parsed });
-  } catch {
-    return res.status(200).json(buildFallbackTrend(body));
+  } catch (error) {
+    const failure = classifyGeminiError(error);
+    console.error('trends gemini failed:', error instanceof Error ? error.message : error);
+    return res.status(200).json({ ...buildFallbackTrend(body), fallbackReason: failure.label, fallbackKind: failure.kind });
   }
 }

@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { buildFallbackPromo } from '../lib/aiFallback';
 import { drawAiPoster } from '../lib/promoAiPoster';
+import { AI_SOFT_CAP, aiFailureHint, bumpAiUses, readAiUses } from '../lib/aiClient';
 import { parseSchedule } from '../lib/promoParse';
 import { drawGeneratedBackground, hashSeed, loadBundledPhoto, loadPhotoFile } from '../lib/promoBackground';
 import { PromoKit, VacantSpace } from '../types/space';
@@ -44,44 +45,6 @@ const STYLE_STARTERS = [
       '블랙과 비비드 오렌지 컬러로 힙한 매거진 티켓처럼 디자인하고 톡톡 튀게 써 줘',
   },
 ];
-
-// 이 기기에서 오늘 'AI로 다듬기'를 몇 번 눌렀는지 (안내용이에요. 실제 하루 한도는 사이트 전체가 함께 쓰므로 이 숫자와 다를 수 있어요)
-const AI_SOFT_CAP = 8;
-function aiUsesKey(): string {
-  return `promoAiUses:${new Date().toISOString().slice(0, 10)}`;
-}
-function readAiUses(): number {
-  try {
-    return Number(localStorage.getItem(aiUsesKey()) || 0) || 0;
-  } catch {
-    return 0;
-  }
-}
-function bumpAiUses(): number {
-  const next = readAiUses() + 1;
-  try {
-    localStorage.setItem(aiUsesKey(), String(next));
-  } catch {
-    /* 저장소를 못 써도 기능은 그대로 */
-  }
-  return next;
-}
-function aiFailureHint(kind?: string): string {
-  switch (kind) {
-    case 'quota-day':
-      return 'AI 사용 한도를 오늘 다 썼어요. 하루 단위로 초기화돼요. 지금 포스터는 그대로 쓸 수 있어요.';
-    case 'quota-min':
-      return '사용 한도에 걸렸어요. 1~2분 뒤에 다시 눌러 보세요. 오늘 한도를 다 썼다면 내일 다시 가능해요.';
-    case 'busy':
-      return 'AI 서버가 바빠요. 잠시 뒤에 다시 눌러 보세요.';
-    case 'timeout':
-      return '응답이 늦어서 중단했어요. 다시 눌러 보세요.';
-    case 'soft-cap':
-      return '내일 다시 쓸 수 있어요. 지금 포스터는 그대로 저장할 수 있어요.';
-    default:
-      return '지금 포스터는 그대로 쓸 수 있어요. 잠시 뒤 다시 눌러 보세요.';
-  }
-}
 
 function wrapCanvasText(
   ctx: CanvasRenderingContext2D,
