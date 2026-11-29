@@ -11,6 +11,17 @@ interface VercelResponse {
   json: (data: unknown) => void;
 }
 
+// 화면에 보여 줄 짧은 실패 이유 (자세한 내용은 서버 로그의 'promo gemini failed:' 줄)
+function classifyFailure(message: string): string {
+  const m = message.toLowerCase();
+  if (m.includes('timed out')) return '시간 초과';
+  if (m.includes('429') || m.includes('quota') || m.includes('resource_exhausted') || m.includes('rate')) return '요청 한도 초과';
+  if (m.includes('401') || m.includes('403') || m.includes('api key') || m.includes('permission')) return '키·권한 오류';
+  if (m.includes('404') || m.includes('not found') || m.includes('model')) return '모델 오류';
+  if (m.includes('json') || m.includes('incomplete')) return '응답 형식 오류';
+  return '알 수 없는 오류';
+}
+
 async function withTimeout<T>(promise: Promise<T>, ms: number): Promise<T> {
   return Promise.race([
     promise,
@@ -44,7 +55,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
   const apiKey = process.env.GEMINI_API_KEY;
 
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY' || apiKey.trim() === '') {
-    return res.status(200).json(buildFallbackPromo(body));
+    return res.status(200).json({ ...buildFallbackPromo(body), fallbackReason: 'API 키 없음' });
   }
 
   try {
@@ -183,7 +194,9 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     };
 
     return res.status(200).json({ source: 'gemini', ...parsed });
-  } catch {
-    return res.status(200).json(buildFallbackPromo(body));
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error('promo gemini failed:', message);
+    return res.status(200).json({ ...buildFallbackPromo(body), fallbackReason: classifyFailure(message) });
   }
 }
